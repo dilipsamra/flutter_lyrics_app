@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
 import '../providers/lyrics_provider.dart';
 import '../providers/translation_provider.dart';
+import '../services/language_detector.dart';
 import '../widgets/lyrics_display.dart';
 
 /// Screen displaying song lyrics with translation options
@@ -235,10 +236,13 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                 }
 
                 final detector = ref.read(languageDetectorProvider);
-                final language = detector.combine(
-                  ref.read(songLanguageProvider(widget.song)),
-                  detector.detectFromLyrics(lyrics.lyrics),
-                );
+                final language = lyrics.language == 'pa'
+                    ? const LanguageGuess(true, DetectionConfidence.high,
+                        'Genius lists these lyrics as Punjabi')
+                    : detector.combine(
+                        ref.read(songLanguageProvider(widget.song)),
+                        detector.detectFromLyrics(lyrics.lyrics),
+                      );
 
                 return LyricsDisplay(
                   lyrics: lyrics,

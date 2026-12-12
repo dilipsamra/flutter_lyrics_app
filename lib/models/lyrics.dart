@@ -6,12 +6,25 @@ class Lyrics {
   final String sourceUrl;
   final String? thumbnailUrl;
 
+  /// Genius song id, when known.
+  final int? geniusId;
+
+  /// Genius' language tag for these lyrics: 'pa' (Gurmukhi), 'romanization',
+  /// 'en', ... Null when the song details weren't fetched.
+  final String? language;
+
+  /// Linked Genius translation pages by language code ('en', 'romanization').
+  final Map<String, String> translationUrls;
+
   Lyrics({
     required this.songTitle,
     required this.artist,
     required this.lyrics,
     required this.sourceUrl,
     this.thumbnailUrl,
+    this.geniusId,
+    this.language,
+    this.translationUrls = const {},
   });
 
   /// Create Lyrics from Genius API response
@@ -24,7 +37,22 @@ class Lyrics {
       lyrics: lyricsText,
       sourceUrl: song['url'] as String,
       thumbnailUrl: song['song_art_image_thumbnail_url'] as String?,
+      geniusId: song['id'] as int?,
+      language: song['language'] as String?,
+      translationUrls: translationUrlsFrom(song),
     );
+  }
+
+  /// Read `translation_songs` from a Genius /songs/{id} payload.
+  static Map<String, String> translationUrlsFrom(Map<String, dynamic> song) {
+    final out = <String, String>{};
+    for (final t in (song['translation_songs'] as List? ?? const [])) {
+      if (t is! Map) continue;
+      final lang = t['language'] as String?;
+      final url = t['url'] as String?;
+      if (lang != null && url != null) out.putIfAbsent(lang, () => url);
+    }
+    return out;
   }
 
   /// Check if lyrics are empty or not found

@@ -99,7 +99,13 @@ class LlmConfig {
 class LlmException implements Exception {
   final String message;
   final int? statusCode;
-  LlmException(this.message, {this.statusCode});
+
+  /// The model replied, but not with usable JSON. Models occasionally emit
+  /// malformed JSON (seen ~1 in 6 long songs on flash-lite), so these are
+  /// worth one retry.
+  final bool isBadOutput;
+
+  LlmException(this.message, {this.statusCode, this.isBadOutput = false});
 
   bool get isRateLimited => statusCode == 429;
 
@@ -131,15 +137,25 @@ class LlmClient {
 
   /// Send a chat request and parse the reply as a JSON object, retrying
   /// transient provider errors.
+  ///
+  /// [schema] is a JSON Schema for the reply. With JSON mode on, it is sent
+  /// as `response_format: json_schema` so the provider enforces the shape
+  /// (plain json_object mode still let a glossary entry lose its key).
   Future<Map<String, dynamic>> chatJson({
     required String system,
     required String user,
     double temperature = 0.2,
+    Map<String, dynamic>? schema,
   }) async {
+    var badOutputRetried = false;
     for (var attempt = 0;; attempt++) {
       try {
-        return await _chatJsonOnce(system, user, temperature);
+        return await _chatJsonOnce(system, user, temperature, schema);
       } on LlmException catch (e) {
+        if (e.isBadOutput && !badOutputRetried) {
+          badOutputRetried = true;
+          continue;
+        }
         final transient = e.statusCode == 503 || e.statusCode == 429;
         if (!transient || attempt >= retryDelays.length) rethrow;
         await Future<void>.delayed(retryDelays[attempt]);
@@ -147,8 +163,8 @@ class LlmClient {
     }
   }
 
-  Future<Map<String, dynamic>> _chatJsonOnce(
-      String system, String user, double temperature) async {
+  Future<Map<String, dynamic>> _chatJsonOnce(String system, String user,
+      double temperature, Map<String, dynamic>? schema) async {
     final Response response;
     try {
       response = await _dio.post(
@@ -162,7 +178,13 @@ class LlmClient {
           'temperature': temperature,
           if (config.reasoningEffort != null)
             'reasoning_effort': config.reasoningEffort,
-          if (config.jsonMode) 'response_format': {'type': 'json_object'},
+          if (config.jsonMode)
+            'response_format': schema == null
+                ? {'type': 'json_object'}
+                : {
+                    'type': 'json_schema',
+                    'json_schema': {'name': 'reply', 'schema': schema},
+                  },
           'messages': [
             {'role': 'system', 'content': system},
             {'role': 'user', 'content': user},
@@ -188,7 +210,7 @@ class LlmClient {
         : response.data;
     final content = data['choices']?[0]?['message']?['content'];
     if (content is! String || content.trim().isEmpty) {
-      throw LlmException('Empty response from model');
+      throw LlmException('Empty response from model', isBadOutput: true);
     }
     return extractJsonObject(content);
   }
@@ -218,14 +240,15 @@ class LlmClient {
     final start = t.indexOf('{');
     final end = t.lastIndexOf('}');
     if (start < 0 || end <= start) {
-      throw LlmException('Model reply was not JSON');
+      throw LlmException('Model reply was not JSON', isBadOutput: true);
     }
     try {
       final decoded = jsonDecode(t.substring(start, end + 1));
       if (decoded is Map<String, dynamic>) return decoded;
     } on FormatException catch (e) {
-      throw LlmException('Could not parse model JSON: ${e.message}');
+      throw LlmException('Could not parse model JSON: ${e.message}',
+          isBadOutput: true);
     }
-    throw LlmException('Model reply was not a JSON object');
+    throw LlmException('Model reply was not a JSON object', isBadOutput: true);
   }
 }

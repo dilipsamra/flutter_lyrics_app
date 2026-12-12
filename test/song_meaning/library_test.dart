@@ -14,6 +14,7 @@ class _FakeClient extends LlmClient {
     required String system,
     required String user,
     double temperature = 0.2,
+    Map<String, dynamic>? schema,
   }) async {
     final ids = RegExp(r'^(\d+): ', multiLine: true)
         .allMatches(user)

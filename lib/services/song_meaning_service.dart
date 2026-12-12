@@ -203,6 +203,7 @@ class SongMeaningService {
         for (final (i, chunk) in batch.indexed)
           client.chatJson(
             system: _systemPrompt,
+            schema: replySchema,
             user: _userPrompt(title, artist, chunk,
                 // Only the first chunk writes summary/themes.
                 isContinuation: b + i > 0,
@@ -354,6 +355,45 @@ class SongMeaningService {
   }
 
   // -------------------------------------------------------------- prompts
+
+  /// Enforced reply shape (sent as structured-output schema when the
+  /// provider supports it). Every field is required so entries can't lose
+  /// keys; empty strings/arrays stand in for "nothing to say".
+  static const Map<String, dynamic> replySchema = {
+    'type': 'object',
+    'properties': {
+      'summary': {'type': 'string'},
+      'themes': {
+        'type': 'array',
+        'items': {'type': 'string'},
+      },
+      'lines': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'id': {'type': 'integer'},
+            'meaning': {'type': 'string'},
+            'literal': {'type': 'string'},
+            'note': {'type': 'string'},
+          },
+          'required': ['id', 'meaning', 'literal', 'note'],
+        },
+      },
+      'glossary': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'term': {'type': 'string'},
+            'meaning': {'type': 'string'},
+          },
+          'required': ['term', 'meaning'],
+        },
+      },
+    },
+    'required': ['summary', 'themes', 'lines', 'glossary'],
+  };
 
   static const _systemPrompt = '''
 You translate Punjabi song lyrics into English for listeners who don't speak Punjabi.

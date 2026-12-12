@@ -52,9 +52,11 @@ class SongMeaningNotifier extends StateNotifier<AsyncValue<SongTranslation?>> {
   String? _model;
 
   /// Show a previously saved translation immediately (free, no network).
-  Future<void> loadCached(Song song, String lyrics) async {
+  Future<void> loadCached(Song song, String lyrics,
+      {bool anyLyrics = false}) async {
     _activeSongId = song.id;
-    final cached = await _service.getCached(song.id, lyrics);
+    final cached =
+        await _service.getCached(song.id, lyrics, anyLyrics: anyLyrics);
     if (_activeSongId == song.id && cached != null && mounted) {
       state = AsyncValue.data(cached);
     }

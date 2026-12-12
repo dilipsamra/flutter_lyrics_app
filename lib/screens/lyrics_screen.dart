@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
+import '../models/lyrics.dart';
 import '../providers/lyrics_provider.dart';
+import '../widgets/paste_lyrics_dialog.dart';
 import '../providers/translation_provider.dart';
 import '../services/language_detector.dart';
 import '../widgets/lyrics_display.dart';
@@ -64,6 +66,17 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
     }
   }
 
+  Future<void> _pasteLyrics() async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => const PasteLyricsDialog(),
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    ref.read(translationViewModeProvider.notifier).state =
+        TranslationViewMode.original;
+    ref.read(currentLyricsProvider.notifier).useManualLyrics(widget.song, text);
+  }
+
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -107,7 +120,10 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
     ref.listen(currentLyricsProvider, (prev, next) {
       final lyrics = next.valueOrNull;
       if (lyrics != null && prev?.valueOrNull != lyrics) {
-        meaning.loadCached(widget.song, lyrics.lyrics);
+        // Different lyrics (e.g. pasted) mean a different song state.
+        if (prev?.valueOrNull != null) meaning.clear();
+        meaning.loadCached(widget.song, lyrics.lyrics,
+            anyLyrics: lyrics.source == LyricsSource.saved);
       }
     });
 
@@ -115,6 +131,13 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
       appBar: AppBar(
         title: const Text('Lyrics'),
         elevation: 2,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_note),
+            tooltip: 'Use your own lyrics',
+            onPressed: _pasteLyrics,
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -277,12 +300,12 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                   children: [
                     CircularProgressIndicator(),
                     SizedBox(height: 16),
-                    Text('Fetching lyrics from Genius...'),
+                    Text('Fetching lyrics…'),
                   ],
                 ),
               ),
               error: (error, stack) => Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24.0),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -293,21 +316,34 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                         color: Colors.red[300],
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Failed to load lyrics',
-                        style: TextStyle(
+                      Text(
+                        error is LyricsNotFoundException
+                            ? 'Couldn\'t find lyrics for this song'
+                            : 'Failed to load lyrics',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        error.toString(),
+                        error is LyricsNotFoundException
+                            ? 'Checked Genius and LRCLIB. You can paste the '
+                                'lyrics from anywhere and still get the '
+                                'English meaning.\n\n${error.attempts.join('\n')}'
+                            : error.toString(),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 14),
+                        style: TextStyle(fontSize: 13, color: Colors.grey[700]),
                       ),
                       const SizedBox(height: 16),
-                      ElevatedButton.icon(
+                      FilledButton.icon(
+                        onPressed: _pasteLyrics,
+                        icon: const Icon(Icons.content_paste),
+                        label: const Text('Paste lyrics'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
                         onPressed: () {
                           ref.read(currentLyricsProvider.notifier)
                               .fetchLyrics(widget.song);

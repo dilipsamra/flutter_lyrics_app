@@ -507,7 +507,7 @@ class LyricsDisplay extends StatelessWidget {
 
   Widget _attribution(BuildContext context) {
     final t = translation;
-    final parts = ['Lyrics: Genius'];
+    final parts = ['Lyrics: ${lyrics.source.label}'];
     if (t != null) {
       final src = switch (t.source) {
         'ai' when t.hasHumanTranslation =>

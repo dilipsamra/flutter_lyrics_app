@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/song_provider.dart';
 
-/// Search bar widget for song search
-class SongSearchBar extends StatelessWidget {
+/// Search bar widget for song search with live search support
+class SongSearchBar extends ConsumerStatefulWidget {
   final TextEditingController controller;
   final VoidCallback onSearch;
 
@@ -12,20 +14,27 @@ class SongSearchBar extends StatelessWidget {
   });
 
   @override
+  ConsumerState<SongSearchBar> createState() => _SongSearchBarState();
+}
+
+class _SongSearchBarState extends ConsumerState<SongSearchBar> {
+  @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: TextField(
-        controller: controller,
+        controller: widget.controller,
         decoration: InputDecoration(
           labelText: 'Search for a song',
           hintText: 'Enter song name or artist...',
           prefixIcon: const Icon(Icons.search),
-          suffixIcon: controller.text.isNotEmpty
+          suffixIcon: widget.controller.text.isNotEmpty
               ? IconButton(
                   icon: const Icon(Icons.clear),
                   onPressed: () {
-                    controller.clear();
+                    widget.controller.clear();
+                    ref.read(songSearchProvider.notifier).clearResults();
+                    setState(() {});
                   },
                 )
               : null,
@@ -35,10 +44,11 @@ class SongSearchBar extends StatelessWidget {
           filled: true,
         ),
         textInputAction: TextInputAction.search,
-        onSubmitted: (_) => onSearch(),
+        onSubmitted: (_) => widget.onSearch(),
         onChanged: (value) {
-          // Trigger rebuild to show/hide clear button
-          (context as Element).markNeedsBuild();
+          // Live search with debouncing for better performance
+          ref.read(songSearchProvider.notifier).searchSongs(value);
+          setState(() {}); // Update UI for clear button
         },
       ),
     );

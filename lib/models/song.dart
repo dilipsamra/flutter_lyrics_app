@@ -6,7 +6,8 @@ class Song {
   final String album;
   final String? albumArtUrl;
   final int durationMs;
-  final String previewUrl;
+  final String? previewUrl;
+  final String spotifyUrl;
 
   Song({
     required this.id,
@@ -15,7 +16,8 @@ class Song {
     required this.album,
     this.albumArtUrl,
     required this.durationMs,
-    required this.previewUrl,
+    this.previewUrl,
+    required this.spotifyUrl,
   });
 
   /// Create a Song from Spotify API JSON response
@@ -30,6 +32,10 @@ class Song {
         ? images[0]['url'] as String? 
         : null;
 
+    // Get Spotify URLs - prefer app URL, fallback to web URL
+    final externalUrls = json['external_urls'] as Map<String, dynamic>;
+    final spotifyWebUrl = externalUrls['spotify'] as String;
+
     return Song(
       id: json['id'] as String,
       name: json['name'] as String,
@@ -37,9 +43,13 @@ class Song {
       album: albumData['name'] as String,
       albumArtUrl: albumArtUrl,
       durationMs: json['duration_ms'] as int,
-      previewUrl: json['preview_url'] as String? ?? '',
+      previewUrl: json['preview_url'] as String?, // Deprecated, often null
+      spotifyUrl: spotifyWebUrl,
     );
   }
+  
+  /// Get Spotify app deep link URI
+  String get spotifyUri => 'spotify:track:$id';
 
   /// Get formatted duration (e.g., "3:45")
   String get formattedDuration {

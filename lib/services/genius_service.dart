@@ -69,14 +69,23 @@ class GeniusService {
         // Remove script and style tags
         container.querySelectorAll('script, style').forEach((el) => el.remove());
         
-        // Get text and preserve line breaks
-        final text = container.text.trim();
-        if (text.isNotEmpty) {
-          lyrics.writeln(text);
+        // Preserve line breaks by converting <br> tags to newlines
+        var html = container.innerHtml;
+        // Replace <br> tags with newlines before getting text
+        html = html.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+        html = html.replaceAll(RegExp(r'<br\s+/>', caseSensitive: false), '\n');
+        
+        // Parse the modified HTML
+        final tempDoc = html_parser.parse('<div>$html</div>');
+        final text = tempDoc.body?.text ?? '';
+        
+        if (text.trim().isNotEmpty) {
+          lyrics.write(text);
+          lyrics.write('\n\n'); // Add spacing between containers
         }
       }
 
-      final result = lyrics.toString().trim();
+      final result = _cleanLyrics(lyrics.toString().trim());
       if (result.isEmpty) {
         throw Exception('Lyrics content is empty');
       }
@@ -85,6 +94,58 @@ class GeniusService {
     } catch (e) {
       throw Exception('Failed to scrape lyrics: $e');
     }
+  }
+
+  /// Clean scraped lyrics by removing Genius metadata and headers
+  String _cleanLyrics(String rawLyrics) {
+    String cleaned = rawLyrics;
+    
+    // Remove common Genius metadata patterns
+    final metadataPatterns = [
+      r'Contributors.*?Lyrics',
+      r'Translations.*?Lyrics',
+      r'^\d+\s*Contributors?',
+      r'^\d+K?\s*Embed$',
+      r'^Embed$',
+      r'You might also like',
+      r'See.*?Live',
+      r'Get tickets as low as \$\d+',
+      r'\d+\s*Translations available',
+      r'Choose Translation',
+    ];
+    
+    for (var pattern in metadataPatterns) {
+      cleaned = cleaned.replaceAll(RegExp(pattern, multiLine: true, caseSensitive: false), '');
+    }
+    
+    // Remove lines that are just navigation/metadata
+    final lines = cleaned.split('\n');
+    final filteredLines = <String>[];
+    
+    for (var line in lines) {
+      final trimmed = line.trim();
+      
+      // Skip empty lines, but preserve them within the lyrics
+      if (trimmed.isEmpty) {
+        if (filteredLines.isNotEmpty) {
+          filteredLines.add('');
+        }
+        continue;
+      }
+      
+      // Skip metadata lines
+      if (trimmed.toLowerCase().contains('embed') ||
+          trimmed.toLowerCase().contains('you might also like') ||
+          trimmed.toLowerCase().startsWith('see') && trimmed.toLowerCase().contains('live') ||
+          RegExp(r'^\d+$').hasMatch(trimmed) ||
+          trimmed.toLowerCase().contains('get tickets')) {
+        continue;
+      }
+      
+      filteredLines.add(line);
+    }
+    
+    return filteredLines.join('\n').trim();
   }
 
   /// Get lyrics for a song (search + scrape)
@@ -97,17 +158,21 @@ class GeniusService {
         throw Exception('Song not found on Genius');
       }
 
+      // searchResult is the full hit object with 'result' key
       final songData = searchResult['result'] as Map<String, dynamic>;
+      
       final songUrl = songData['url'] as String;
 
       // Scrape lyrics from the song page
       final lyricsText = await _scrapeLyrics(songUrl);
 
+      // Pass only the result part to Lyrics.fromGeniusJson
       return Lyrics.fromGeniusJson(searchResult, lyricsText);
     } catch (e) {
       throw Exception('Failed to get lyrics: $e');
     }
   }
+
 
   /// Get lyrics by Genius song ID
   Future<Lyrics> getLyricsById(int songId) async {

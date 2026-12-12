@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
+import '../providers/translation_provider.dart';
 import '../screens/lyrics_screen.dart';
 
 /// List widget displaying song search results
@@ -13,13 +15,40 @@ class SongResultList extends ConsumerWidget {
     required this.songs,
   });
 
+  Future<void> _openInSpotify(BuildContext context, Song song) async {
+    final uri = Uri.parse(song.spotifyUri);
+    final webUrl = Uri.parse(song.spotifyUrl);
+    
+    // Try to open in Spotify app first
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (await canLaunchUrl(webUrl)) {
+      // Fallback to web player
+      await launchUrl(webUrl, mode: LaunchMode.externalApplication);
+    } else {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open Spotify. Please install the Spotify app.'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListView.builder(
       itemCount: songs.length,
       padding: const EdgeInsets.symmetric(horizontal: 16),
+      // Performance optimizations
+      physics: const BouncingScrollPhysics(),
+      cacheExtent: 100,
       itemBuilder: (context, index) {
         final song = songs[index];
+        final language = ref.watch(songLanguageProvider(song));
+        
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
           elevation: 2,
@@ -119,11 +148,26 @@ class SongResultList extends ConsumerWidget {
                             ),
                           ],
                         ),
+                        if (language.isPunjabi) ...[
+                          const SizedBox(height: 6),
+                          _PunjabiBadge(),
+                        ],
                       ],
                     ),
                   ),
                   
                   const SizedBox(width: 8),
+                  
+                  // Open in Spotify button
+                  IconButton(
+                    icon: Icon(
+                      Icons.open_in_new,
+                      color: Colors.green[700],
+                      size: 28,
+                    ),
+                    onPressed: () => _openInSpotify(context, song),
+                    tooltip: 'Open in Spotify',
+                  ),
                   
                   // Navigate icon
                   Icon(
@@ -137,6 +181,32 @@ class SongResultList extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Marks results detected as Punjabi: tap through for an English meaning.
+class _PunjabiBadge extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.translate, size: 12, color: scheme.onPrimaryContainer),
+          const SizedBox(width: 4),
+          Text(
+            'ਪੰਜਾਬੀ · English meaning',
+            style: TextStyle(fontSize: 11, color: scheme.onPrimaryContainer),
+          ),
+        ],
+      ),
     );
   }
 }

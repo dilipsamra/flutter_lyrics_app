@@ -1,301 +1,487 @@
 import 'package:flutter/material.dart';
 import '../models/lyrics.dart';
-import '../models/translation.dart';
+import '../models/song_translation.dart';
 import '../providers/translation_provider.dart';
+import '../services/language_detector.dart';
 
-/// Widget for displaying lyrics with translation options
+/// Lyrics with a Punjabi-detection prompt and English meaning views.
 class LyricsDisplay extends StatelessWidget {
   final Lyrics lyrics;
-  final Translation? translation;
+  final SongTranslation? translation;
+  final LanguageGuess language;
   final TranslationViewMode viewMode;
+  final ValueChanged<TranslationViewMode> onViewModeChanged;
   final VoidCallback onTranslate;
-  final Function(String) onCopy;
+  final VoidCallback onRetranslate;
+  final ValueChanged<String> onCopy;
   final bool isTranslating;
+  final bool aiAvailable;
+  final String? aiModel;
 
   const LyricsDisplay({
     super.key,
     required this.lyrics,
-    this.translation,
+    required this.language,
     required this.viewMode,
+    required this.onViewModeChanged,
     required this.onTranslate,
+    required this.onRetranslate,
     required this.onCopy,
+    this.translation,
     this.isTranslating = false,
+    this.aiAvailable = false,
+    this.aiModel,
   });
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Translation controls
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.grey[300]!,
-                width: 1,
+        if (translation == null) _buildTranslatePrompt(context),
+        if (translation != null) _buildViewSwitcher(context),
+        Expanded(child: _buildContent(context)),
+      ],
+    );
+  }
+
+  // ------------------------------------------------------------ top bars
+
+  Widget _buildTranslatePrompt(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    if (isTranslating) {
+      return _Banner(
+        color: scheme.secondaryContainer,
+        child: Row(
+          children: [
+            const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                aiAvailable
+                    ? 'Working out the meaning with ${aiModel ?? 'AI'}…\n'
+                        'First time only; it\'s saved for next time.'
+                    : 'Translating offline…',
+                style: TextStyle(color: scheme.onSecondaryContainer),
               ),
             ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: translation == null && !isTranslating ? onTranslate : null,
-                  icon: isTranslating
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.translate),
-                  label: Text(
-                    translation != null
-                        ? 'Translated'
-                        : isTranslating
-                            ? 'Translating...'
-                            : 'Translate to English',
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-              if (translation != null) ...[
+          ],
+        ),
+      );
+    }
+
+    if (language.isPunjabi) {
+      return _Banner(
+        color: scheme.primaryContainer,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.translate, color: scheme.onPrimaryContainer),
                 const SizedBox(width: 8),
-                IconButton(
-                  onPressed: () => onCopy(translation!.translatedText),
-                  icon: const Icon(Icons.copy),
-                  tooltip: 'Copy translation',
+                Expanded(
+                  child: Text(
+                    'This song is in Punjabi',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
                 ),
               ],
-              const SizedBox(width: 8),
-              IconButton(
-                onPressed: () => onCopy(lyrics.lyrics),
-                icon: const Icon(Icons.copy_all),
-                tooltip: 'Copy lyrics',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              language.reason,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onPrimaryContainer.withValues(alpha: 0.8)),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onTranslate,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('See English meaning'),
+              ),
+            ),
+            if (!aiAvailable) ...[
+              const SizedBox(height: 6),
+              Text(
+                'No AI key set: you\'ll get a rough word-by-word version.',
+                style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onPrimaryContainer.withValues(alpha: 0.8)),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    // Not detected as Punjabi: keep a low-key option.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: _bottomBorder(context),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextButton.icon(
+              onPressed: onTranslate,
+              icon: const Icon(Icons.translate, size: 18),
+              label: const Text('Translate meaning to English'),
+            ),
+          ),
+          IconButton(
+            onPressed: () => onCopy(lyrics.lyrics),
+            icon: const Icon(Icons.copy_all),
+            tooltip: 'Copy lyrics',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildViewSwitcher(BuildContext context) {
+    final t = translation!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: _bottomBorder(context),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SegmentedButton<TranslationViewMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                        value: TranslationViewMode.original,
+                        label: Text('Original')),
+                    ButtonSegment(
+                        value: TranslationViewMode.lineByLine,
+                        label: Text('Lines')),
+                    ButtonSegment(
+                        value: TranslationViewMode.meaning,
+                        label: Text('Meaning')),
+                  ],
+                  selected: {viewMode},
+                  onSelectionChanged: (s) => onViewModeChanged(s.first),
+                ),
+              ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                onSelected: (v) {
+                  switch (v) {
+                    case 'copy-en':
+                      onCopy(t.meaningText);
+                    case 'copy-orig':
+                      onCopy(lyrics.lyrics);
+                    case 'redo':
+                      onRetranslate();
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                      value: 'copy-en', child: Text('Copy English')),
+                  const PopupMenuItem(
+                      value: 'copy-orig', child: Text('Copy original')),
+                  if (aiAvailable)
+                    const PopupMenuItem(
+                        value: 'redo', child: Text('Re-translate with AI')),
+                ],
               ),
             ],
           ),
-        ),
+          if (t.isRough && t.warning != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(Icons.info_outline, size: 16, color: Colors.orange[700]),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    t.warning!,
+                    style: TextStyle(fontSize: 12, color: Colors.orange[800]),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
-        // Lyrics content
+  // ------------------------------------------------------------- content
+
+  Widget _buildContent(BuildContext context) {
+    final t = translation;
+    if (t == null || viewMode == TranslationViewMode.original) {
+      return _buildOriginal(context);
+    }
+    return viewMode == TranslationViewMode.lineByLine
+        ? _buildLineByLine(context, t)
+        : _buildMeaning(context, t);
+  }
+
+  Widget _buildOriginal(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(
+            lyrics.lyrics,
+            style: const TextStyle(fontSize: 16, height: 1.8),
+          ),
+          const SizedBox(height: 24),
+          _attribution(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLineByLine(BuildContext context, SongTranslation t) {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: t.lines.length + 1,
+      itemBuilder: (context, i) {
+        if (i == t.lines.length) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _attribution(context),
+          );
+        }
+        final line = t.lines[i];
+        if (line.isBlank) return const SizedBox(height: 12);
+        if (line.isHeader) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Text(
+              line.original.trim(),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                    letterSpacing: 0.5,
+                  ),
+            ),
+          );
+        }
+        return _LineTile(line: line);
+      },
+    );
+  }
+
+  Widget _buildMeaning(BuildContext context, SongTranslation t) {
+    final theme = Theme.of(context);
+    final notes = t.lines
+        .where((l) => !l.isHeader && l.note != null && l.note!.isNotEmpty)
+        .toList();
+    // Repeated chorus lines share notes; show each once.
+    final seen = <String>{};
+    final uniqueNotes =
+        notes.where((l) => seen.add(l.original.trim().toLowerCase())).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (t.hasMeaning) ...[
+          Text('What it\'s about', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(t.summary!, style: const TextStyle(fontSize: 16, height: 1.6)),
+        ] else
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'A song summary needs the AI translator. Add a free '
+                'LLM_API_KEY to .env (see README), then choose '
+                '"Re-translate with AI".',
+                style: TextStyle(color: Colors.grey[700]),
+              ),
+            ),
+          ),
+        if (t.themes.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [for (final th in t.themes) Chip(label: Text(th))],
+          ),
+        ],
+        if (t.glossary.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Slang & references', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final g in t.glossary)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: RichText(
+                text: TextSpan(
+                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                  children: [
+                    TextSpan(
+                      text: '${g.term}: ',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    TextSpan(text: g.meaning),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        if (uniqueNotes.isNotEmpty && !t.isRough) ...[
+          const SizedBox(height: 24),
+          Text('Line notes', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final l in uniqueNotes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('"${l.original.trim()}"',
+                      style: TextStyle(
+                          fontStyle: FontStyle.italic,
+                          color: Colors.grey[600])),
+                  const SizedBox(height: 2),
+                  Text(l.note!),
+                ],
+              ),
+            ),
+        ],
+        const SizedBox(height: 24),
+        _attribution(context),
+      ],
+    );
+  }
+
+  // -------------------------------------------------------------- helpers
+
+  Widget _attribution(BuildContext context) {
+    final t = translation;
+    final parts = ['Lyrics: Genius'];
+    if (t != null) {
+      final src = switch (t.source) {
+        'ai' => 'AI (${t.sourceLabel})',
+        'google' => 'Google Translate',
+        _ => 'Offline glossary (rough)',
+      };
+      parts.add('Translation: $src${t.fromCache ? ' · saved' : ''}');
+    }
+    return Row(
+      children: [
+        Icon(Icons.source, size: 16, color: Colors.grey[500]),
+        const SizedBox(width: 4),
         Expanded(
-          child: _buildLyricsContent(context),
+          child: Text(parts.join(' | '),
+              style: TextStyle(fontSize: 12, color: Colors.grey[500])),
         ),
       ],
     );
   }
 
-  Widget _buildLyricsContent(BuildContext context) {
-    switch (viewMode) {
-      case TranslationViewMode.original:
-        return _buildSingleView(
-          context,
-          lyrics.lyrics,
-          'Original Lyrics',
-        );
+  BoxDecoration _bottomBorder(BuildContext context) => BoxDecoration(
+        color: Theme.of(context).cardColor,
+        border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
+      );
+}
 
-      case TranslationViewMode.translated:
-        if (translation == null) {
-          return _buildNoTranslationMessage(context);
-        }
-        return _buildSingleView(
-          context,
-          translation!.translatedText,
-          'English Translation',
-        );
+class _Banner extends StatelessWidget {
+  final Color color;
+  final Widget child;
+  const _Banner({required this.color, required this.child});
 
-      case TranslationViewMode.sideBySide:
-        if (translation == null) {
-          return _buildNoTranslationMessage(context);
-        }
-        return _buildSideBySideView(context);
-    }
-  }
-
-  Widget _buildSingleView(BuildContext context, String text, String title) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey[700],
-                ),
-          ),
-          const SizedBox(height: 12),
-          SelectableText(
-            text,
-            style: const TextStyle(
-              fontSize: 16,
-              height: 1.8,
-              letterSpacing: 0.3,
-            ),
-          ),
-          const SizedBox(height: 24),
-          // Source attribution
-          Row(
-            children: [
-              Icon(Icons.source, size: 16, color: Colors.grey[500]),
-              const SizedBox(width: 4),
-              Text(
-                'Source: Genius',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[500],
-                ),
-              ),
-            ],
-          ),
-        ],
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
       ),
+      child: child,
     );
   }
+}
 
-  Widget _buildSideBySideView(BuildContext context) {
-    final originalLines = lyrics.lyrics.split('\n');
-    final translatedLines = translation!.translatedText.split('\n');
+/// Original line with its English meaning underneath; tap to reveal the
+/// literal rendering and cultural note.
+class _LineTile extends StatefulWidget {
+  final LineTranslation line;
+  const _LineTile({required this.line});
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Original',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[700],
-                      ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  'English',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[700],
-                      ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Divider(color: Colors.grey[300]),
-          const SizedBox(height: 12),
-          
-          // Display lyrics side by side
-          ...List.generate(
-            originalLines.length > translatedLines.length 
-                ? originalLines.length 
-                : translatedLines.length,
-            (index) {
-              final originalLine = index < originalLines.length 
-                  ? originalLines[index] 
-                  : '';
-              final translatedLine = index < translatedLines.length 
-                  ? translatedLines[index] 
-                  : '';
+  @override
+  State<_LineTile> createState() => _LineTileState();
+}
 
-              if (originalLine.trim().isEmpty && translatedLine.trim().isEmpty) {
-                return const SizedBox(height: 12);
-              }
+class _LineTileState extends State<_LineTile> {
+  bool _expanded = false;
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        originalLine,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.6,
-                          color: Colors.grey[800],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: SelectableText(
-                        translatedLine,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.6,
-                          color: Colors.blue[800],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          
-          const SizedBox(height: 24),
-          // Source attribution
-          Row(
-            children: [
-              Icon(Icons.source, size: 16, color: Colors.grey[500]),
-              const SizedBox(width: 4),
-              Text(
-                'Lyrics: Genius | Translation: Google Translate',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[500],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNoTranslationMessage(BuildContext context) {
-    return Center(
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.line;
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: l.hasDetails ? () => setState(() => _expanded = !_expanded) : null,
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.translate,
-              size: 64,
-              color: Colors.grey[400],
+            Text(l.original.trim(),
+                style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+            const SizedBox(height: 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    l.displayMeaning.trim(),
+                    style: TextStyle(
+                      fontSize: 16,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+                if (l.hasDetails)
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.info_outline,
+                    size: 16,
+                    color: Colors.grey[500],
+                  ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(
-              'No translation available',
-              style: TextStyle(
-                fontSize: 18,
-                color: Colors.grey[600],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Tap "Translate to English" to get the translation',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey[500],
-              ),
-            ),
+            if (_expanded) ...[
+              if (l.literal != null &&
+                  l.literal!.isNotEmpty &&
+                  l.literal != l.meaning)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Literally: ${l.literal}',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontStyle: FontStyle.italic,
+                          color: Colors.grey[700])),
+                ),
+              if (l.note != null && l.note!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(l.note!,
+                      style: TextStyle(fontSize: 13, color: Colors.grey[700])),
+                ),
+            ],
           ],
         ),
       ),

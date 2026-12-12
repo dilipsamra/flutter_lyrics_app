@@ -1,0 +1,1148 @@
+{
+  "mainu": {
+    "literal": "to me",
+    "context": "me, I",
+    "type": "pronoun",
+    "notes": "First person object pronoun"
+  },
+  "tú": {
+    "literal": "you",
+    "context": "you (informal)",
+    "type": "pronoun",
+    "notes": "Informal second person"
+  },
+  "tere": {
+    "literal": "your",
+    "context": "yours, of you",
+    "type": "pronoun",
+    "notes": "Possessive form"
+  },
+  "mere": {
+    "literal": "my",
+    "context": "mine, of me",
+    "type": "pronoun",
+    "notes": "Possessive first person"
+  },
+  "jatt": {
+    "literal": "farmer",
+    "context": "Punjabi macho archetype, warrior farmer",
+    "type": "noun",
+    "notes": "Cultural: represents masculine pride and rural strength"
+  },
+  "gabbrú": {
+    "literal": "young man",
+    "context": "handsome/strong young guy",
+    "type": "noun",
+    "notes": "Positive masculine term"
+  },
+  "kudí": {
+    "literal": "girl",
+    "context": "young woman, maiden",
+    "type": "noun",
+    "notes": "Common term for girl/young woman"
+  },
+  "yar": {
+    "literal": "friend",
+    "context": "buddy, mate, close friend",
+    "type": "noun",
+    "notes": "Term of endearment, can be romantic or platonic"
+  },
+  "dil": {
+    "literal": "heart",
+    "context": "heart, emotions, feelings",
+    "type": "noun",
+    "notes": "Central to romantic expressions"
+  },
+  "pyaar": {
+    "literal": "love",
+    "context": "love, affection",
+    "type": "noun",
+    "notes": "Romantic love"
+  },
+  "russi": {
+    "literal": "angry",
+    "context": "upset in a romantic/playful sense",
+    "type": "adjective",
+    "notes": "Often used for romantic sulking"
+  },
+  "sohne": {
+    "literal": "beautiful",
+    "context": "beautiful, handsome",
+    "type": "adjective",
+    "notes": "Can describe people or things"
+  },
+  "akh": {
+    "literal": "eye",
+    "context": "eyes, gaze",
+    "type": "noun",
+    "notes": "Plural: akhan"
+  },
+  "nazar": {
+    "literal": "sight",
+    "context": "gaze, look, glance",
+    "type": "noun",
+    "notes": "Often used poetically"
+  },
+  "dekh": {
+    "literal": "see",
+    "context": "look, watch, see",
+    "type": "verb",
+    "notes": "Common verb"
+  },
+  "sunn": {
+    "literal": "hear",
+    "context": "listen, hear",
+    "type": "verb",
+    "notes": "Often in imperatives"
+  },
+  "kehdi": {
+    "literal": "say",
+    "context": "says, tells",
+    "type": "verb",
+    "notes": "Feminine form"
+  },
+  "hoyi": {
+    "literal": "happened",
+    "context": "became, happened",
+    "type": "verb",
+    "notes": "Past tense of 'to be/become'"
+  },
+  "lagde": {
+    "literal": "seems",
+    "context": "feels like, seems",
+    "type": "verb",
+    "notes": "Expression of perception"
+  },
+  "na": {
+    "literal": "no",
+    "context": "not, no",
+    "type": "particle",
+    "notes": "Negation"
+  },
+  "nal": {
+    "literal": "with",
+    "context": "with, together with",
+    "type": "preposition",
+    "notes": "Companionship"
+  },
+  "toh": {
+    "literal": "from",
+    "context": "from, than",
+    "type": "preposition",
+    "notes": "Separation or comparison"
+  },
+  "di": {
+    "literal": "of",
+    "context": "of, belonging to",
+    "type": "postposition",
+    "notes": "Possessive marker"
+  },
+  "rat": {
+    "literal": "night",
+    "context": "night, nighttime",
+    "type": "noun",
+    "notes": "Common in romantic contexts"
+  },
+  "dín": {
+    "literal": "day",
+    "context": "day, daytime",
+    "type": "noun",
+    "notes": "Opposite of night"
+  },
+  "kall": {
+    "literal": "yesterday/tomorrow",
+    "context": "yesterday or tomorrow (context dependent)",
+    "type": "noun",
+    "notes": "Can mean either past or future"
+  },
+  "oi": {
+    "literal": "hey",
+    "context": "hey, oh (exclamation)",
+    "type": "interjection",
+    "notes": "Common call-out"
+  },
+  "vey": {
+    "literal": "oh",
+    "context": "vocative particle, hey",
+    "type": "particle",
+    "notes": "Often at end of sentences"
+  },
+  "hoi": {
+    "literal": "yes",
+    "context": "yes, okay, agreed",
+    "type": "interjection",
+    "notes": "Affirmation"
+  },
+  "kina": {
+    "literal": "how much",
+    "context": "how much, how many",
+    "type": "adjective",
+    "notes": "Question word"
+  },
+  "kadi": {
+    "literal": "ever",
+    "context": "ever, sometimes",
+    "type": "adverb",
+    "notes": "Temporal adverb"
+  },
+  "sada": {
+    "literal": "always",
+    "context": "always, forever",
+    "type": "adverb",
+    "notes": "Permanence"
+  },
+  "aaj": {
+    "literal": "today",
+    "context": "today, now",
+    "type": "noun",
+    "notes": "Present time"
+  },
+  "pind": {
+    "literal": "village",
+    "context": "village, hometown",
+    "type": "noun",
+    "notes": "Cultural: represents roots and authenticity"
+  },
+  "shehr": {
+    "literal": "city",
+    "context": "city, urban area",
+    "type": "noun",
+    "notes": "Opposite of pind"
+  },
+  "geet": {
+    "literal": "song",
+    "context": "song, melody",
+    "type": "noun",
+    "notes": "Music related"
+  },
+  "nach": {
+    "literal": "dance",
+    "context": "dance, dancing",
+    "type": "noun",
+    "notes": "Celebration"
+  },
+  "shor": {
+    "literal": "noise",
+    "context": "noise, commotion, buzz",
+    "type": "noun",
+    "notes": "Can be positive (excitement) or negative"
+  },
+  "dhol": {
+    "literal": "drum",
+    "context": "traditional Punjabi drum",
+    "type": "noun",
+    "notes": "Cultural instrument"
+  },
+  "bhangra": {
+    "literal": "bhangra",
+    "context": "traditional Punjabi dance",
+    "type": "noun",
+    "notes": "Cultural dance form"
+  },
+  "mitti": {
+    "literal": "soil",
+    "context": "earth, soil, land",
+    "type": "noun",
+    "notes": "Represents connection to homeland"
+  },
+  "zamin": {
+    "literal": "land",
+    "context": "land, ground, earth",
+    "type": "noun",
+    "notes": "Property and roots"
+  },
+  "aasman": {
+    "literal": "sky",
+    "context": "sky, heaven",
+    "type": "noun",
+    "notes": "Poetic imagery"
+  },
+  "chand": {
+    "literal": "moon",
+    "context": "moon",
+    "type": "noun",
+    "notes": "Romantic metaphor"
+  },
+  "taare": {
+    "literal": "stars",
+    "context": "stars",
+    "type": "noun",
+    "notes": "Poetic imagery"
+  },
+  "rang": {
+    "literal": "color",
+    "context": "color, hue, vibe",
+    "type": "noun",
+    "notes": "Can mean atmosphere/mood"
+  },
+  "sharab": {
+    "literal": "alcohol",
+    "context": "liquor, alcohol",
+    "type": "noun",
+    "notes": "Common in party songs"
+  },
+  "nasha": {
+    "literal": "intoxication",
+    "context": "high, intoxication, addiction",
+    "type": "noun",
+    "notes": "Can be literal or metaphorical (love as intoxication)"
+  },
+  "surma": {
+    "literal": "kohl",
+    "context": "eyeliner, kohl",
+    "type": "noun",
+    "notes": "Beauty/grooming reference"
+  },
+  "jutti": {
+    "literal": "shoe",
+    "context": "traditional Punjabi shoe",
+    "type": "noun",
+    "notes": "Cultural footwear"
+  },
+  "patka": {
+    "literal": "turban cloth",
+    "context": "turban, head covering",
+    "type": "noun",
+    "notes": "Cultural/religious significance"
+  },
+  "kirpan": {
+    "literal": "sword",
+    "context": "ceremonial sword",
+    "type": "noun",
+    "notes": "Religious/cultural symbol"
+  },
+  "kara": {
+    "literal": "bangle",
+    "context": "steel bangle (Sikh article of faith)",
+    "type": "noun",
+    "notes": "Religious significance"
+  },
+  "pendu": {
+    "literal": "villager",
+    "context": "rustic person, country boy",
+    "type": "noun",
+    "notes": "Can be affectionate or mildly derogatory"
+  },
+  "jaan": {
+    "literal": "life",
+    "context": "life, soul, dear one",
+    "type": "noun",
+    "notes": "Term of endearment"
+  },
+  "hasna": {
+    "literal": "laugh",
+    "context": "to laugh, smile",
+    "type": "verb",
+    "notes": "Joy expression"
+  },
+  "rona": {
+    "literal": "cry",
+    "context": "to cry, weep",
+    "type": "verb",
+    "notes": "Sadness expression"
+  },
+  "turna": {
+    "literal": "leave",
+    "context": "to go away, leave",
+    "type": "verb",
+    "notes": "Departure"
+  },
+  "auna": {
+    "literal": "come",
+    "context": "to come, arrive",
+    "type": "verb",
+    "notes": "Arrival"
+  },
+  "jaana": {
+    "literal": "go",
+    "context": "to go",
+    "type": "verb",
+    "notes": "Movement"
+  },
+  "milna": {
+    "literal": "meet",
+    "context": "to meet, get together",
+    "type": "verb",
+    "notes": "Encounter"
+  },
+  "bhulna": {
+    "literal": "forget",
+    "context": "to forget",
+    "type": "verb",
+    "notes": "Memory loss"
+  },
+  "yaad": {
+    "literal": "memory",
+    "context": "memory, remembrance",
+    "type": "noun",
+    "notes": "Nostalgia"
+  },
+  "khush": {
+    "literal": "happy",
+    "context": "happy, pleased",
+    "type": "adjective",
+    "notes": "Joy"
+  },
+  "udas": {
+    "literal": "sad",
+    "context": "sad, melancholy",
+    "type": "adjective",
+    "notes": "Sorrow"
+  },
+  "pagal": {
+    "literal": "crazy",
+    "context": "crazy, mad",
+    "type": "adjective",
+    "notes": "Can be affectionate"
+  },
+  "diwana": {
+    "literal": "crazy lover",
+    "context": "madly in love, crazy for someone",
+    "type": "adjective",
+    "notes": "Romantic intensity"
+  },
+  "kudi": {
+    "literal": "girl",
+    "context": "girl, young woman",
+    "type": "noun",
+    "notes": "Common term"
+  },
+  "munda": {
+    "literal": "boy",
+    "context": "boy, young man",
+    "type": "noun",
+    "notes": "Common term"
+  },
+  "pehla": {
+    "literal": "first",
+    "context": "first, initial",
+    "type": "adjective",
+    "notes": "Ordinal"
+  },
+  "akhiri": {
+    "literal": "last",
+    "context": "last, final",
+    "type": "adjective",
+    "notes": "Finality"
+  },
+  "sach": {
+    "literal": "truth",
+    "context": "truth, reality",
+    "type": "noun",
+    "notes": "Honesty"
+  },
+  "jhooth": {
+    "literal": "lie",
+    "context": "lie, falsehood",
+    "type": "noun",
+    "notes": "Deception"
+  },
+  "vaada": {
+    "literal": "promise",
+    "context": "promise, vow",
+    "type": "noun",
+    "notes": "Commitment"
+  },
+  "kasam": {
+    "literal": "oath",
+    "context": "oath, swear",
+    "type": "noun",
+    "notes": "Serious promise"
+  },
+  "izzat": {
+    "literal": "honor",
+    "context": "honor, respect, reputation",
+    "type": "noun",
+    "notes": "Cultural importance"
+  },
+  "maan": {
+    "literal": "pride",
+    "context": "pride, respect, honor",
+    "type": "noun",
+    "notes": "Self-respect"
+  },
+  "hawa": {
+    "literal": "wind",
+    "context": "air, wind, breeze",
+    "type": "noun",
+    "notes": "Natural element"
+  },
+  "pani": {
+    "literal": "water",
+    "context": "water",
+    "type": "noun",
+    "notes": "Basic element"
+  },
+  "aag": {
+    "literal": "fire",
+    "context": "fire",
+    "type": "noun",
+    "notes": "Passion metaphor"
+  },
+  "barish": {
+    "literal": "rain",
+    "context": "rain",
+    "type": "noun",
+    "notes": "Romantic imagery"
+  },
+  "mausam": {
+    "literal": "weather",
+    "context": "weather, season",
+    "type": "noun",
+    "notes": "Time/mood"
+  },
+  "savera": {
+    "literal": "morning",
+    "context": "dawn, morning",
+    "type": "noun",
+    "notes": "New beginning"
+  },
+  "shaam": {
+    "literal": "evening",
+    "context": "evening, dusk",
+    "type": "noun",
+    "notes": "Romantic time"
+  },
+  "suit": {
+    "literal": "suit",
+    "context": "traditional Punjabi suit/dress",
+    "type": "noun",
+    "notes": "Clothing"
+  },
+  "dupatta": {
+    "literal": "scarf",
+    "context": "traditional long scarf/veil",
+    "type": "noun",
+    "notes": "Women's clothing"
+  },
+  "chunni": {
+    "literal": "scarf",
+    "context": "scarf, dupatta",
+    "type": "noun",
+    "notes": "Women's accessory"
+  },
+  "dastar": {
+    "literal": "turban",
+    "context": "turban",
+    "type": "noun",
+    "notes": "Sikh identity marker"
+  },
+  "ghodi": {
+    "literal": "mare",
+    "context": "mare, horse",
+    "type": "noun",
+    "notes": "Wedding imagery"
+  },
+  "baraat": {
+    "literal": "wedding procession",
+    "context": "groom's wedding party",
+    "type": "noun",
+    "notes": "Wedding tradition"
+  },
+  "mehfil": {
+    "literal": "gathering",
+    "context": "party, gathering, assembly",
+    "type": "noun",
+    "notes": "Social occasion"
+  },
+  "majlis": {
+    "literal": "assembly",
+    "context": "gathering, meeting",
+    "type": "noun",
+    "notes": "Formal gathering"
+  },
+  "gallan": {
+    "literal": "talks",
+    "context": "words, talks, conversations",
+    "type": "noun",
+    "notes": "Plural of 'gal'"
+  },
+  "gal": {
+    "literal": "talk",
+    "context": "word, matter, issue",
+    "type": "noun",
+    "notes": "Common noun"
+  },
+  "khabar": {
+    "literal": "news",
+    "context": "news, information",
+    "type": "noun",
+    "notes": "Information"
+  },
+  "pata": {
+    "literal": "knowledge",
+    "context": "knowledge, awareness",
+    "type": "noun",
+    "notes": "'pata hai' = know"
+  },
+  "samajh": {
+    "literal": "understanding",
+    "context": "understanding, comprehension",
+    "type": "noun",
+    "notes": "Wisdom"
+  },
+  "dard": {
+    "literal": "pain",
+    "context": "pain, suffering, ache",
+    "type": "noun",
+    "notes": "Physical or emotional"
+  },
+  "khushi": {
+    "literal": "happiness",
+    "context": "happiness, joy",
+    "type": "noun",
+    "notes": "Pleasure"
+  },
+  "gham": {
+    "literal": "sorrow",
+    "context": "sorrow, grief",
+    "type": "noun",
+    "notes": "Deep sadness"
+  },
+  "dukh": {
+    "literal": "suffering",
+    "context": "suffering, pain, sorrow",
+    "type": "noun",
+    "notes": "Hardship"
+  },
+  "sukh": {
+    "literal": "comfort",
+    "context": "comfort, peace, happiness",
+    "type": "noun",
+    "notes": "Opposite of dukh"
+  },
+  "rab": {
+    "literal": "God",
+    "context": "God, divine",
+    "type": "noun",
+    "notes": "Religious reference"
+  },
+  "waheguru": {
+    "literal": "Wonderful Lord",
+    "context": "God (Sikh term)",
+    "type": "noun",
+    "notes": "Sikh name for God"
+  },
+  "allah": {
+    "literal": "God",
+    "context": "God (Islamic term)",
+    "type": "noun",
+    "notes": "Islamic name for God"
+  },
+  "khuda": {
+    "literal": "God",
+    "context": "God (Urdu/Persian)",
+    "type": "noun",
+    "notes": "Another term for God"
+  },
+  "dua": {
+    "literal": "prayer",
+    "context": "prayer, blessing",
+    "type": "noun",
+    "notes": "Religious practice"
+  },
+  "ardas": {
+    "literal": "prayer",
+    "context": "Sikh prayer",
+    "type": "noun",
+    "notes": "Sikh religious practice"
+  },
+  "gurudwara": {
+    "literal": "Sikh temple",
+    "context": "Sikh place of worship",
+    "type": "noun",
+    "notes": "Religious building"
+  },
+  "langar": {
+    "literal": "community kitchen",
+    "context": "free community meal at Gurudwara",
+    "type": "noun",
+    "notes": "Sikh tradition"
+  },
+  "sangat": {
+    "literal": "congregation",
+    "context": "religious gathering, community",
+    "type": "noun",
+    "notes": "Sikh community"
+  },
+  "pehli": {
+    "literal": "first",
+    "context": "first (feminine)",
+    "type": "adjective",
+    "notes": "Ordinal feminine"
+  },
+  "dooji": {
+    "literal": "second",
+    "context": "second (feminine)",
+    "type": "adjective",
+    "notes": "Ordinal feminine"
+  },
+  "teji": {
+    "literal": "third",
+    "context": "third (feminine)",
+    "type": "adjective",
+    "notes": "Ordinal feminine"
+  },
+  "ik": {
+    "literal": "one",
+    "context": "one, a, single",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "do": {
+    "literal": "two",
+    "context": "two",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "tin": {
+    "literal": "three",
+    "context": "three",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "char": {
+    "literal": "four",
+    "context": "four",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "panj": {
+    "literal": "five",
+    "context": "five",
+    "type": "number",
+    "notes": "Cardinal number, Punjab = land of five rivers"
+  },
+  "chhe": {
+    "literal": "six",
+    "context": "six",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "satt": {
+    "literal": "seven",
+    "context": "seven",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "athh": {
+    "literal": "eight",
+    "context": "eight",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "nau": {
+    "literal": "nine",
+    "context": "nine",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "das": {
+    "literal": "ten",
+    "context": "ten",
+    "type": "number",
+    "notes": "Cardinal number"
+  },
+  "sau": {
+    "literal": "hundred",
+    "context": "hundred",
+    "type": "number",
+    "notes": "Large number"
+  },
+  "hazar": {
+    "literal": "thousand",
+    "context": "thousand",
+    "type": "number",
+    "notes": "Large number"
+  },
+  "lakh": {
+    "literal": "hundred thousand",
+    "context": "100,000",
+    "type": "number",
+    "notes": "South Asian numbering"
+  },
+  "crore": {
+    "literal": "ten million",
+    "context": "10,000,000",
+    "type": "number",
+    "notes": "South Asian numbering"
+  },
+  "bai": {
+    "literal": "sister",
+    "context": "sister, respectful term for woman",
+    "type": "noun",
+    "notes": "Respectful address"
+  },
+  "bhai": {
+    "literal": "brother",
+    "context": "brother, bro",
+    "type": "noun",
+    "notes": "Term of endearment"
+  },
+  "veer": {
+    "literal": "brother",
+    "context": "brother, warrior",
+    "type": "noun",
+    "notes": "Respectful term"
+  },
+  "paaji": {
+    "literal": "elder brother",
+    "context": "elder brother, respectful term",
+    "type": "noun",
+    "notes": "Respectful address"
+  },
+  "bebe": {
+    "literal": "grandmother",
+    "context": "grandmother",
+    "type": "noun",
+    "notes": "Family term"
+  },
+  "dada": {
+    "literal": "grandfather",
+    "context": "grandfather",
+    "type": "noun",
+    "notes": "Family term"
+  },
+  "mama": {
+    "literal": "maternal uncle",
+    "context": "mother's brother",
+    "type": "noun",
+    "notes": "Family relation"
+  },
+  "chacha": {
+    "literal": "paternal uncle",
+    "context": "father's younger brother",
+    "type": "noun",
+    "notes": "Family relation"
+  },
+  "taya": {
+    "literal": "paternal uncle",
+    "context": "father's elder brother",
+    "type": "noun",
+    "notes": "Family relation"
+  },
+  "massi": {
+    "literal": "maternal aunt",
+    "context": "mother's sister",
+    "type": "noun",
+    "notes": "Family relation"
+  },
+  "bhua": {
+    "literal": "paternal aunt",
+    "context": "father's sister",
+    "type": "noun",
+    "notes": "Family relation"
+  },
+  "maa": {
+    "literal": "mother",
+    "context": "mother, mom",
+    "type": "noun",
+    "notes": "Parent"
+  },
+  "pyo": {
+    "literal": "father",
+    "context": "father, dad",
+    "type": "noun",
+    "notes": "Parent"
+  },
+  "puttar": {
+    "literal": "son",
+    "context": "son, child (affectionate)",
+    "type": "noun",
+    "notes": "Term of endearment"
+  },
+  "dhee": {
+    "literal": "daughter",
+    "context": "daughter",
+    "type": "noun",
+    "notes": "Family term"
+  },
+  "ghar": {
+    "literal": "house",
+    "context": "house, home",
+    "type": "noun",
+    "notes": "Dwelling"
+  },
+  "kamra": {
+    "literal": "room",
+    "context": "room",
+    "type": "noun",
+    "notes": "Space"
+  },
+  "darwaza": {
+    "literal": "door",
+    "context": "door, gate",
+    "type": "noun",
+    "notes": "Entrance"
+  },
+  "khidki": {
+    "literal": "window",
+    "context": "window",
+    "type": "noun",
+    "notes": "Opening"
+  },
+  "palang": {
+    "literal": "bed",
+    "context": "bed",
+    "type": "noun",
+    "notes": "Furniture"
+  },
+  "kursi": {
+    "literal": "chair",
+    "context": "chair",
+    "type": "noun",
+    "notes": "Furniture"
+  },
+  "mej": {
+    "literal": "table",
+    "context": "table",
+    "type": "noun",
+    "notes": "Furniture"
+  },
+  "chakki": {
+    "literal": "grinding mill",
+    "context": "flour mill",
+    "type": "noun",
+    "notes": "Traditional tool"
+  },
+  "tractor": {
+    "literal": "tractor",
+    "context": "tractor (farming)",
+    "type": "noun",
+    "notes": "Modern farming, status symbol"
+  },
+  "gaadi": {
+    "literal": "vehicle",
+    "context": "car, vehicle",
+    "type": "noun",
+    "notes": "Transportation"
+  },
+  "cycle": {
+    "literal": "bicycle",
+    "context": "bicycle",
+    "type": "noun",
+    "notes": "Transportation"
+  },
+  "rail": {
+    "literal": "train",
+    "context": "train, railway",
+    "type": "noun",
+    "notes": "Transportation"
+  },
+  "jahaz": {
+    "literal": "airplane",
+    "context": "airplane, ship",
+    "type": "noun",
+    "notes": "Transportation"
+  },
+  "raasta": {
+    "literal": "path",
+    "context": "path, road, way",
+    "type": "noun",
+    "notes": "Direction"
+  },
+  "kinara": {
+    "literal": "shore",
+    "context": "shore, edge, bank",
+    "type": "noun",
+    "notes": "Boundary"
+  },
+  "dariya": {
+    "literal": "river",
+    "context": "river, stream",
+    "type": "noun",
+    "notes": "Water body"
+  },
+  "nadi": {
+    "literal": "river",
+    "context": "river (smaller)",
+    "type": "noun",
+    "notes": "Water body"
+  },
+  "pul": {
+    "literal": "bridge",
+    "context": "bridge",
+    "type": "noun",
+    "notes": "Structure"
+  },
+  "parbat": {
+    "literal": "mountain",
+    "context": "mountain",
+    "type": "noun",
+    "notes": "Geography"
+  },
+  "rukh": {
+    "literal": "tree",
+    "context": "tree",
+    "type": "noun",
+    "notes": "Nature"
+  },
+  "phul": {
+    "literal": "flower",
+    "context": "flower, blossom",
+    "type": "noun",
+    "notes": "Beauty metaphor"
+  },
+  "gulab": {
+    "literal": "rose",
+    "context": "rose",
+    "type": "noun",
+    "notes": "Romantic flower"
+  },
+  "kamal": {
+    "literal": "lotus",
+    "context": "lotus",
+    "type": "noun",
+    "notes": "Sacred flower"
+  },
+  "patta": {
+    "literal": "leaf",
+    "context": "leaf",
+    "type": "noun",
+    "notes": "Nature"
+  },
+  "khet": {
+    "literal": "field",
+    "context": "farm field",
+    "type": "noun",
+    "notes": "Agriculture"
+  },
+  "fasal": {
+    "literal": "crop",
+    "context": "crop, harvest",
+    "type": "noun",
+    "notes": "Agriculture"
+  },
+  "kanak": {
+    "literal": "wheat",
+    "context": "wheat",
+    "type": "noun",
+    "notes": "Major Punjab crop"
+  },
+  "makki": {
+    "literal": "corn",
+    "context": "corn, maize",
+    "type": "noun",
+    "notes": "Crop"
+  },
+  "sarson": {
+    "literal": "mustard",
+    "context": "mustard plant/crop",
+    "type": "noun",
+    "notes": "Iconic yellow fields"
+  },
+  "lassi": {
+    "literal": "lassi",
+    "context": "yogurt drink",
+    "type": "noun",
+    "notes": "Traditional beverage"
+  },
+  "roti": {
+    "literal": "bread",
+    "context": "flatbread",
+    "type": "noun",
+    "notes": "Staple food"
+  },
+  "makki": {
+    "literal": "corn",
+    "context": "cornmeal (makki di roti)",
+    "type": "noun",
+    "notes": "Traditional bread"
+  },
+  "saag": {
+    "literal": "greens",
+    "context": "cooked greens (saag)",
+    "type": "noun",
+    "notes": "Traditional dish"
+  },
+  "daal": {
+    "literal": "lentils",
+    "context": "lentils, dal",
+    "type": "noun",
+    "notes": "Protein staple"
+  },
+  "chawal": {
+    "literal": "rice",
+    "context": "rice",
+    "type": "noun",
+    "notes": "Staple grain"
+  },
+  "sabzi": {
+    "literal": "vegetable",
+    "context": "vegetable, greens",
+    "type": "noun",
+    "notes": "Food"
+  },
+  "maas": {
+    "literal": "meat",
+    "context": "meat",
+    "type": "noun",
+    "notes": "Protein"
+  },
+  "machhi": {
+    "literal": "fish",
+    "context": "fish",
+    "type": "noun",
+    "notes": "Seafood"
+  },
+  "doodh": {
+    "literal": "milk",
+    "context": "milk",
+    "type": "noun",
+    "notes": "Dairy"
+  },
+  "ghee": {
+    "literal": "clarified butter",
+    "context": "ghee, clarified butter",
+    "type": "noun",
+    "notes": "Cooking fat"
+  },
+  "shakkar": {
+    "literal": "sugar",
+    "context": "sugar",
+    "type": "noun",
+    "notes": "Sweetener"
+  },
+  "nimak": {
+    "literal": "salt",
+    "context": "salt",
+    "type": "noun",
+    "notes": "Seasoning"
+  },
+  "mirch": {
+    "literal": "chili",
+    "context": "chili pepper, spicy",
+    "type": "noun",
+    "notes": "Spice"
+  },
+  "adrak": {
+    "literal": "ginger",
+    "context": "ginger",
+    "type": "noun",
+    "notes": "Spice"
+  },
+  "lehsun": {
+    "literal": "garlic",
+    "context": "garlic",
+    "type": "noun",
+    "notes": "Spice"
+  },
+  "pyaz": {
+    "literal": "onion",
+    "context": "onion",
+    "type": "noun",
+    "notes": "Vegetable"
+  },
+  "tamatar": {
+    "literal": "tomato",
+    "context": "tomato",
+    "type": "noun",
+    "notes": "Vegetable"
+  },
+  "aloo": {
+    "literal": "potato",
+    "context": "potato",
+    "type": "noun",
+    "notes": "Vegetable"
+  }
+}

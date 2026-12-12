@@ -1,15 +1,17 @@
 # Flutter Punjabi Lyrics Translator
 
-A Flutter app for searching Spotify songs, fetching lyrics from Genius, and translating Punjabi lyrics to English using Google Translate.
+A Flutter app for searching Spotify songs, fetching lyrics from Genius, and translating Punjabi lyrics to English using Google Translate. **Now with Spotify audio preview playback!**
 
 ---
 
 ## 🎵 Features
 
 - **Spotify Integration**: Search for any song on Spotify with rich metadata (album art, artist, album)
+- **🎧 Audio Playback**: Play 30-second Spotify preview clips directly in the app with full playback controls
 - **Genius Lyrics**: Automatically fetch lyrics from Genius.com
 - **Translation**: Translate Punjabi lyrics to English using Google Cloud Translation API
 - **Multiple View Modes**: View original lyrics, translated lyrics, or side-by-side comparison
+- **⚡ Performance Optimized**: Live search with debouncing, reduced lag, smooth scrolling
 - **Material Design 3**: Modern UI with light/dark theme support
 - **Copy & Share**: Easy copying of lyrics and translations
 
@@ -65,7 +67,19 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
      GENIUS_ACCESS_TOKEN=your_token_here
      ```
 
-   **C. Google Cloud Translation API** (Required for translation)
+   **C. Free AI translator** (Recommended, for song *meaning*)
+   - Go to [Google AI Studio](https://aistudio.google.com/apikey) and create a free API key (no billing)
+   - Add to `.env`:
+     ```
+     LLM_API_KEY=your_gemini_key_here
+     ```
+   - Without it, the app falls back to a rough offline word-by-word glossary.
+   - Any OpenAI-compatible provider works (Groq, OpenRouter, or a local Ollama server);
+     see `.env.example` and [docs/LOCAL_LLM_SETUP.md](docs/LOCAL_LLM_SETUP.md).
+   - Note: Gemini's free tier may use prompts to improve Google products and is rate-limited
+     (a few requests per minute is plenty: one request per song, then cached).
+
+   **D. Google Cloud Translation API** (Optional: Gurmukhi-script fallback only)
    - Go to [Google Cloud Console](https://console.cloud.google.com)
    - Enable the Cloud Translation API
    - Create an API key
@@ -85,23 +99,36 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
 
 1. **Search for a Song**
    - Enter a song name or artist in the search bar
-   - Tap the search icon or press Enter
+   - Results appear as you type (with intelligent debouncing for smooth performance)
    - Browse through the Spotify results
 
-2. **View Lyrics**
+2. **Play Song Previews** 🎧
+   - Tap the play button on any song in the search results
+   - Control playback with play/pause buttons
+   - Scrub through the 30-second preview with the seek slider
+   - Audio continues playing while browsing other screens
+
+3. **View Lyrics**
    - Tap any song from the search results
    - Lyrics will be automatically fetched from Genius
    - View the original lyrics
+   - Use the built-in audio player for synchronized listening
 
-3. **Translate Lyrics**
-   - Tap the "Translate to English" button
-   - Wait for the translation to complete
-   - Use the view mode menu to switch between:
-     - **Original**: Shows only the original lyrics
-     - **Translated**: Shows only the English translation
-     - **Side by Side**: Shows both lyrics simultaneously
+4. **Understand Punjabi Songs**
+   - Search results tagged **ਪੰਜਾਬੀ · English meaning** are detected as Punjabi
+     (Gurmukhi script, known Punjabi artists, or Punjabi words in the title)
+   - Open one: once lyrics load, a banner offers **See English meaning**
+     (other songs get a smaller "Translate meaning to English" link)
+   - The whole song is translated in one AI call with full context, then saved on-device;
+     reopening the song is instant and free
+   - Switch views:
+     - **Original**: lyrics as published
+     - **Lines**: each line with its English meaning underneath; tap a line for the
+       literal rendering and slang/cultural notes
+     - **Meaning**: what the song is about, themes, and a slang & references glossary
+   - The **⋮** menu has Copy English, Copy original, and Re-translate with AI
 
-4. **Copy & Share**
+5. **Copy & Share**
    - Use the copy icon to copy lyrics or translations
    - Share with other apps using system share functionality
 
@@ -115,21 +142,23 @@ lib/
 ├── models/                        # Data models
 │   ├── song.dart                  # Spotify song model
 │   ├── lyrics.dart                # Genius lyrics model
-│   └── translation.dart           # Translation model
+│   └── translation.dart           # Translation model with HTML decoding
 ├── services/                      # API services
 │   ├── spotify_service.dart       # Spotify API client
 │   ├── genius_service.dart        # Genius API + web scraping
-│   └── translation_service.dart   # Google Translate API client
+│   ├── translation_service.dart   # Google Translate API client
+│   └── audio_player_service.dart  # Audio playback management
 ├── providers/                     # Riverpod state management
-│   ├── song_provider.dart         # Song search state
+│   ├── song_provider.dart         # Song search state with debouncing
 │   ├── lyrics_provider.dart       # Lyrics state
-│   └── translation_provider.dart  # Translation state
+│   ├── translation_provider.dart  # Translation state
+│   └── audio_player_provider.dart # Audio playback state
 ├── screens/                       # App screens
 │   ├── home_screen.dart           # Main search screen
-│   └── lyrics_screen.dart         # Lyrics display screen
+│   └── lyrics_screen.dart         # Lyrics display with audio player
 └── widgets/                       # Reusable widgets
-    ├── song_search_bar.dart       # Search input widget
-    ├── song_result_list.dart      # Search results list
+    ├── song_search_bar.dart       # Search input with live search
+    ├── song_result_list.dart      # Search results with play buttons
     └── lyrics_display.dart        # Lyrics/translation display
 ```
 
@@ -143,6 +172,32 @@ lib/
 - **flutter_dotenv**: Environment variable management
 - **cached_network_image**: Image caching for album art
 - **html**: HTML parsing for web scraping Genius lyrics
+- **just_audio**: High-performance audio playback
+- **audio_session**: Audio session management
+
+---
+
+## ⚡ Performance Optimizations
+
+### Search Debouncing
+- Live search with 500ms debouncing prevents excessive API calls
+- Duplicate search prevention
+- Smooth typing experience without lag
+
+### Efficient List Rendering
+- ListView with optimized caching (`cacheExtent: 100`)
+- Bouncing physics for smooth scrolling
+- Efficient image loading with `cached_network_image`
+
+### State Management
+- Fixed Riverpod dispose errors by proper lifecycle management
+- Clean state clearing when navigating between songs
+- Automatic translation view mode reset
+
+### Translation Improvements
+- HTML entity decoding for clean text display
+- Proper line break preservation
+- Format optimization for readable translations
 
 ---
 
@@ -169,17 +224,26 @@ lib/
 
 ## 🎨 Features in Detail
 
+### Audio Playback
+- Plays 30-second Spotify preview clips
+- Full playback controls (play, pause, seek)
+- Visual progress indicator with time display
+- Persistent playback across screens
+- Automatic state synchronization
+
 ### State Management
 - Uses **Riverpod 2.x** for reactive state management
-- Separate providers for songs, lyrics, and translations
+- Separate providers for songs, lyrics, translations, and audio
 - Automatic loading and error states
 - Clean separation of business logic and UI
+- Proper lifecycle management to prevent memory leaks
 
 ### Error Handling
 - Network error handling with user-friendly messages
 - Retry functionality for failed requests
 - Graceful fallbacks when APIs are unavailable
 - Missing .env file warning
+- Fixed dispose errors in Riverpod
 
 ### UI/UX
 - Material Design 3 with adaptive theming
@@ -187,18 +251,40 @@ lib/
 - Smooth transitions between screens
 - Loading indicators for async operations
 - Empty states with helpful messages
+- Interactive audio player controls
+
+---
+
+## 🐛 Bug Fixes (Latest Update)
+
+### Dispose Error Fixed ✅
+- Removed unsafe `ref.read()` calls in dispose method
+- State now clears safely in `initState()`
+- No more "Cannot use ref after widget was disposed" errors
+
+### Translation Formatting Fixed ✅
+- Added HTML entity decoding (`&quot;`, `&#39;`, etc.)
+- Line breaks now preserved properly
+- Clean, readable translation text
+
+### Translation Persistence Fixed ✅
+- Previous song translations no longer appear on new songs
+- Automatic state clearing when switching songs
+- View mode resets to "original" on new song load
 
 ---
 
 ## 🚧 Future Enhancements
 
+- [x] Audio playback integration with Spotify
+- [x] Performance optimizations (debouncing, list caching)
 - [ ] Local caching of lyrics and translations
 - [ ] Favorites/bookmarks functionality
 - [ ] Recently viewed songs
 - [ ] Support for more languages
 - [ ] Offline mode for saved lyrics
 - [ ] Share lyrics as images
-- [ ] Audio playback integration with Spotify
+- [ ] Full Spotify SDK integration for complete tracks
 - [ ] Lyrics synchronization with audio
 
 ---
@@ -225,16 +311,18 @@ If you encounter any issues:
 2. Ensure all dependencies are installed (`flutter pub get`)
 3. Verify your Flutter SDK is up to date (`flutter upgrade`)
 4. Check API quotas haven't been exceeded
+5. For audio playback issues, ensure device audio permissions are granted
 
 ---
 
 ## 🙏 Acknowledgments
 
-- **Spotify** for music metadata
+- **Spotify** for music metadata and preview clips
 - **Genius** for lyrics
 - **Google Cloud** for translation services
 - **Flutter** community for amazing packages
+- **just_audio** team for excellent audio playback library
 
 ---
 
-Enjoy translating lyrics! 🎶
+Enjoy translating lyrics with audio! 🎶🎧

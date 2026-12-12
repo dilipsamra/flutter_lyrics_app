@@ -20,7 +20,8 @@ class LanguageGuess {
 ///
 /// Spotify doesn't expose a track language, so we combine:
 /// 1. Gurmukhi script in title/artist/lyrics (definitive)
-/// 2. Known Punjabi artists
+/// 2. Spotify artist genres ("punjabi pop", "bhangra", ...)
+/// 3. Known Punjabi artists (fallback when genres are missing)
 /// 3. Density of distinctively-Punjabi romanized words (not shared with
 ///    Hindi/Urdu or English) in the title or lyrics
 class LanguageDetector {
@@ -110,6 +111,14 @@ class LanguageDetector {
     if (_gurmukhi.hasMatch(meta)) {
       return const LanguageGuess(
           true, DetectionConfidence.high, 'Gurmukhi script in title');
+    }
+
+    final genre = song.genres.firstWhere(
+        (g) => g.contains('punjabi') || g.contains('bhangra'),
+        orElse: () => '');
+    if (genre.isNotEmpty) {
+      return LanguageGuess(
+          true, DetectionConfidence.high, 'Spotify genre: $genre');
     }
 
     final artists = song.artist

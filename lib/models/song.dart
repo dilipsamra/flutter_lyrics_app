@@ -9,6 +9,14 @@ class Song {
   final String? previewUrl;
   final String spotifyUrl;
 
+  /// Spotify artist ids, in credit order.
+  final List<String> artistIds;
+
+  /// Union of the artists' Spotify genres ("punjabi pop", "bhangra", ...).
+  /// Filled in after search with one batched artists request; empty if
+  /// unavailable.
+  final List<String> genres;
+
   Song({
     required this.id,
     required this.name,
@@ -18,7 +26,22 @@ class Song {
     required this.durationMs,
     this.previewUrl,
     required this.spotifyUrl,
+    this.artistIds = const [],
+    this.genres = const [],
   });
+
+  Song withGenres(List<String> genres) => Song(
+        id: id,
+        name: name,
+        artist: artist,
+        album: album,
+        albumArtUrl: albumArtUrl,
+        durationMs: durationMs,
+        previewUrl: previewUrl,
+        spotifyUrl: spotifyUrl,
+        artistIds: artistIds,
+        genres: genres,
+      );
 
   /// Create a Song from Spotify API JSON response
   factory Song.fromSpotifyJson(Map<String, dynamic> json) {
@@ -45,6 +68,10 @@ class Song {
       durationMs: json['duration_ms'] as int,
       previewUrl: json['preview_url'] as String?, // Deprecated, often null
       spotifyUrl: spotifyWebUrl,
+      artistIds: (json['artists'] as List<dynamic>)
+          .map((a) => a['id'] as String?)
+          .whereType<String>()
+          .toList(),
     );
   }
   
@@ -57,6 +84,8 @@ class Song {
         'durationMs': durationMs,
         'previewUrl': previewUrl,
         'spotifyUrl': spotifyUrl,
+        'artistIds': artistIds,
+        'genres': genres,
       };
 
   factory Song.fromJson(Map<String, dynamic> json) => Song(
@@ -68,6 +97,8 @@ class Song {
         durationMs: json['durationMs'] as int,
         previewUrl: json['previewUrl'] as String?,
         spotifyUrl: json['spotifyUrl'] as String,
+        artistIds: (json['artistIds'] as List? ?? const []).cast<String>(),
+        genres: (json['genres'] as List? ?? const []).cast<String>(),
       );
 
   /// Get Spotify app deep link URI

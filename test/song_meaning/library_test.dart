@@ -37,6 +37,25 @@ Song _song(String id) => Song(
     );
 
 void main() {
+  test('Song.fromSpotifyJson reads artist ids; genres survive JSON', () {
+    final s = Song.fromSpotifyJson({
+      'id': 't',
+      'name': 'N',
+      'duration_ms': 1000,
+      'artists': [
+        {'id': 'a1', 'name': 'A'},
+        {'id': 'a2', 'name': 'B'},
+      ],
+      'album': {'name': 'Al', 'images': []},
+      'external_urls': {'spotify': 'https://open.spotify.com/track/t'},
+    });
+    expect(s.artist, 'A, B');
+    expect(s.artistIds, ['a1', 'a2']);
+    final back = Song.fromJson(s.withGenres(['bhangra']).toJson());
+    expect(back.artistIds, ['a1', 'a2']);
+    expect(back.genres, ['bhangra']);
+  });
+
   test('Song JSON round-trip', () {
     final s = _song('x');
     final back = Song.fromJson(s.toJson());

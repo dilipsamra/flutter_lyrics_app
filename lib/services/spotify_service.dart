@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -75,7 +76,8 @@ class SpotifyService {
       );
 
       final tracks = response.data['tracks']['items'] as List<dynamic>;
-      return tracks.map((track) => Song.fromSpotifyJson(track)).toList();
+      final songs = tracks.map((track) => Song.fromSpotifyJson(track)).toList();
+      return _attachGenres(songs);
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         // Token expired, retry once
@@ -87,6 +89,45 @@ class SpotifyService {
     } catch (e) {
       throw Exception('Failed to search songs: $e');
     }
+  }
+
+  /// Artist id -> genres, cached for the app session.
+  final Map<String, List<String>> _genreCache = {};
+
+  /// Look up genres for all artists in [songs] (one batched request for
+  /// uncached ids) and attach them. Genres are a nice-to-have for language
+  /// detection, so failures just leave songs without genres.
+  Future<List<Song>> _attachGenres(List<Song> songs) async {
+    final missing = {
+      for (final s in songs) ...s.artistIds,
+    }.where((id) => !_genreCache.containsKey(id)).toList();
+
+    try {
+      for (var i = 0; i < missing.length; i += 50) {
+        final batch = missing.skip(i).take(50).join(',');
+        final response = await _dio.get(
+          '/artists',
+          queryParameters: {'ids': batch},
+          options: Options(headers: {'Authorization': 'Bearer $_accessToken'}),
+        );
+        for (final a in (response.data['artists'] as List<dynamic>)) {
+          if (a is! Map) continue;
+          final id = a['id'] as String?;
+          if (id == null) continue;
+          _genreCache[id] =
+              (a['genres'] as List<dynamic>? ?? const []).cast<String>();
+        }
+      }
+    } catch (e) {
+      debugPrint('Spotify genre lookup failed: $e');
+    }
+
+    return [
+      for (final s in songs)
+        s.withGenres({
+          for (final id in s.artistIds) ...?_genreCache[id],
+        }.toList()),
+    ];
   }
 
   /// Get a specific track by ID

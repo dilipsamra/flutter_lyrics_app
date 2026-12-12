@@ -2,8 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_lyrics_app/models/song.dart';
 import 'package:flutter_lyrics_app/services/language_detector.dart';
 
-Song _song({String name = 'Track', String artist = 'Someone', String album = 'Album'}) =>
+Song _song({
+  String name = 'Track',
+  String artist = 'Someone',
+  String album = 'Album',
+  List<String> genres = const [],
+}) =>
     Song(
+      genres: genres,
       id: 'x',
       name: name,
       artist: artist,
@@ -36,6 +42,22 @@ void main() {
     test('Punjabi marker words in title', () {
       final g = d.detectFromSong(_song(name: 'Kudi Pind Di'));
       expect(g.isPunjabi, isTrue);
+    });
+
+    test('Spotify genre detects unlisted artists', () {
+      final g = d.detectFromSong(_song(
+          name: 'Night Drive',
+          artist: 'New Artist',
+          genres: ['desi', 'punjabi hip hop']));
+      expect(g.isPunjabi, isTrue);
+      expect(g.confidence, DetectionConfidence.high);
+      expect(g.reason, contains('punjabi hip hop'));
+    });
+
+    test('"desi" or "bollywood" genre alone is not Punjabi', () {
+      final g = d.detectFromSong(_song(
+          name: 'Night Drive', artist: 'New Artist', genres: ['desi', 'bollywood']));
+      expect(g.isPunjabi, isFalse);
     });
 
     test('classic-era artist and "ch" title', () {

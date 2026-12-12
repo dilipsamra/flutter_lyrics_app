@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/song_provider.dart';
+import '../providers/translation_provider.dart';
+import 'library_screen.dart';
 import '../widgets/song_search_bar.dart';
 import '../widgets/song_result_list.dart';
+import '../models/song.dart';
 
 /// Main home screen with song search
 class HomeScreen extends ConsumerStatefulWidget {
@@ -38,6 +41,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         title: const Text('Punjabi Lyrics Translator'),
         centerTitle: true,
         elevation: 2,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.bookmarks_outlined),
+            tooltip: 'Saved translations',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const LibraryScreen()),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -113,7 +126,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   );
                 }
                 
-                return SongResultList(songs: songs);
+                return _FilteredResults(songs: songs);
               },
               loading: () => const Center(
                 child: Column(
@@ -165,6 +178,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Results list with a "Punjabi only" filter chip.
+class _FilteredResults extends ConsumerWidget {
+  final List<Song> songs;
+  const _FilteredResults({required this.songs});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final punjabiOnly = ref.watch(punjabiOnlyProvider);
+    final punjabi = songs
+        .where((s) => ref.watch(songLanguageProvider(s)).isPunjabi)
+        .toList();
+    final shown = punjabiOnly ? punjabi : songs;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(
+            children: [
+              FilterChip(
+                avatar: const Icon(Icons.translate, size: 16),
+                label: Text('Punjabi only (${punjabi.length})'),
+                selected: punjabiOnly,
+                onSelected: (v) =>
+                    ref.read(punjabiOnlyProvider.notifier).state = v,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No results look Punjabi. Turn off the filter to see '
+                      'all ${songs.length}.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey[600]),
+                    ),
+                  ),
+                )
+              : SongResultList(songs: shown),
+        ),
+      ],
     );
   }
 }

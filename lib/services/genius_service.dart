@@ -145,6 +145,10 @@ class GeniusService {
   static String _key(String title, String artist) =>
       '${title.toLowerCase()}|${artist.toLowerCase()}';
 
+  /// Fetch lyrics text from any Genius song page URL (e.g. a linked
+  /// romanization or translation).
+  Future<String> fetchLyricsText(String url) => _scrapeLyrics(url);
+
   /// Scrape lyrics from Genius song page
   Future<String> _scrapeLyrics(String url) async {
     try {

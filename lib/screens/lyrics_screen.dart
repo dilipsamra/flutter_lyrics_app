@@ -23,6 +23,8 @@ class LyricsScreen extends ConsumerStatefulWidget {
 }
 
 class _LyricsScreenState extends ConsumerState<LyricsScreen> {
+  bool _showRomanized = false;
+
   @override
   void initState() {
     super.initState();
@@ -38,10 +40,10 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
     });
   }
 
-  Future<void> _translateLyrics(String lyrics, {bool force = false}) async {
-    await ref
-        .read(songMeaningProvider.notifier)
-        .translate(widget.song, lyrics, forceRefresh: force);
+  Future<void> _translateLyrics(String lyrics,
+      {bool force = false, bool highQuality = false}) async {
+    await ref.read(songMeaningProvider.notifier).translate(widget.song, lyrics,
+        forceRefresh: force, highQuality: highQuality);
     if (!mounted) return;
 
     final state = ref.read(songMeaningProvider);
@@ -244,7 +246,16 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                         detector.detectFromLyrics(lyrics.lyrics),
                       );
 
+                final romUrl = lyrics.translationUrls['romanization'];
+                final canRomanize = romUrl != null && lyrics.language == 'pa';
+
                 return LyricsDisplay(
+                  canRomanize: canRomanize,
+                  showRomanized: _showRomanized,
+                  onToggleRomanized: (v) => setState(() => _showRomanized = v),
+                  romanized: canRomanize && _showRomanized
+                      ? ref.watch(romanizedLyricsProvider(romUrl))
+                      : null,
                   lyrics: lyrics,
                   language: language,
                   translation: translationState.valueOrNull,
@@ -252,8 +263,8 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                   onViewModeChanged: (m) =>
                       ref.read(translationViewModeProvider.notifier).state = m,
                   onTranslate: () => _translateLyrics(lyrics.lyrics),
-                  onRetranslate: () =>
-                      _translateLyrics(lyrics.lyrics, force: true),
+                  onRetranslate: () => _translateLyrics(lyrics.lyrics,
+                      force: true, highQuality: true),
                   onCopy: _copyToClipboard,
                   isTranslating: translationState.isLoading,
                   aiAvailable: meaning.aiAvailable,

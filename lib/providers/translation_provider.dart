@@ -46,7 +46,10 @@ class SongMeaningNotifier extends StateNotifier<AsyncValue<SongTranslation?>> {
   SongMeaningNotifier(this._service) : super(const AsyncValue.data(null));
 
   bool get aiAvailable => _service.aiAvailable;
-  String? get aiModel => _service.aiModel;
+
+  /// Model used by the current/most recent request (shown while loading).
+  String? get aiModel => _model ?? _service.aiModel();
+  String? _model;
 
   /// Show a previously saved translation immediately (free, no network).
   Future<void> loadCached(Song song, String lyrics) async {
@@ -58,13 +61,14 @@ class SongMeaningNotifier extends StateNotifier<AsyncValue<SongTranslation?>> {
   }
 
   Future<void> translate(Song song, String lyrics,
-      {bool forceRefresh = false}) async {
+      {bool forceRefresh = false, bool highQuality = false}) async {
     if (lyrics.trim().isEmpty) return;
     _activeSongId = song.id;
+    _model = _service.aiModel(highQuality: highQuality);
     state = const AsyncValue.loading();
     try {
-      final result =
-          await _service.translate(song, lyrics, forceRefresh: forceRefresh);
+      final result = await _service.translate(song, lyrics,
+          forceRefresh: forceRefresh, highQuality: highQuality);
       if (_activeSongId == song.id && mounted) {
         state = AsyncValue.data(result);
       }
@@ -80,6 +84,21 @@ class SongMeaningNotifier extends StateNotifier<AsyncValue<SongTranslation?>> {
     state = const AsyncValue.data(null);
   }
 }
+
+/// Songs translated before (library screen). Invalidate after changes.
+final savedTranslationsProvider =
+    FutureProvider.autoDispose<List<SavedSongTranslation>>((ref) {
+  return ref.read(songMeaningServiceProvider).listSaved();
+});
+
+/// Romanized lyrics from a linked Genius "Romanized" page.
+final romanizedLyricsProvider =
+    FutureProvider.family<String, String>((ref, url) {
+  return ref.read(geniusServiceProvider).fetchLyricsText(url);
+});
+
+/// Show only songs detected as Punjabi in search results.
+final punjabiOnlyProvider = StateProvider<bool>((ref) => false);
 
 enum TranslationViewMode { original, lineByLine, meaning }
 

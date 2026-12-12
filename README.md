@@ -76,6 +76,8 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
    - Without it, the app falls back to a rough offline word-by-word glossary.
    - Any OpenAI-compatible provider works (Groq, OpenRouter, or a local Ollama server);
      see `.env.example` and [docs/LOCAL_LLM_SETUP.md](docs/LOCAL_LLM_SETUP.md).
+   - Defaults: `gemini-flash-lite-latest` (fast), `gemini-flash-latest` for "higher quality";
+     override with `LLM_MODEL` / `LLM_QUALITY_MODEL`
    - Note: Gemini's free tier may use prompts to improve Google products and is rate-limited
      (a few requests per minute is plenty: one request per song, then cached).
 
@@ -130,7 +132,14 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
      - **Lines**: each line with its English meaning underneath; tap a line for the
        literal rendering and slang/cultural notes
      - **Meaning**: what the song is about, themes, and a slang & references glossary
-   - The **⋮** menu has Copy English, Copy original, and Re-translate with AI
+   - The **⋮** menu has Copy English, Copy original, and **Re-translate (higher quality)**:
+     the default model (Gemini Flash-Lite) takes ~5–8 s per song; the higher-quality model
+     (Gemini Flash) takes ~40–75 s and can be more nuanced
+   - **Romanized:** when Genius has the lyrics in Gurmukhi and links a romanized version,
+     a *Romanized* chip shows it (and under each line in the Lines view)
+   - **Saved translations** (bookmark icon on the search screen): every song you've
+     translated, readable offline; swipe left to delete
+   - **Punjabi only** chip filters search results to songs detected as Punjabi
 
 5. **Copy & Share**
    - Use the copy icon to copy lyrics or translations

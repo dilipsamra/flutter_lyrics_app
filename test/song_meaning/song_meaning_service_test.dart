@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_lyrics_app/models/song_translation.dart';
 import 'package:flutter_lyrics_app/services/llm/llm_client.dart';
@@ -106,7 +109,12 @@ void main() {
         artist: 'Tester',
         lyrics: long,
       );
-      expect(client.calls, 3);
+      expect(client.calls, (200 / SongMeaningService.chunkSize).ceil());
+      // Later chunks get the whole song as context and skip the summary.
+      expect(client.lastUser, contains('Full song, for context only'));
+      expect(client.lastUser, contains('Unique line 0'));
+      expect(client.lastUser, contains('return "summary" as ""'));
+      expect(t.summary, 'A made-up test song.');
       expect(t.lines.every((l) => l.meaning != null), isTrue);
     });
   });
@@ -134,6 +142,27 @@ void main() {
       final c = LlmConfig.fromEnv({'GEMINI_API_KEY': 'abc'})!;
       expect(c.baseUrl, LlmConfig.defaultBaseUrl);
       expect(c.model, LlmConfig.defaultModel);
+    });
+
+    test('Gemini: fast lite default, Flash for high quality, JSON mode', () {
+      final fast = LlmConfig.fromEnv({'LLM_API_KEY': 'k'})!;
+      expect(fast.model, 'gemini-flash-lite-latest');
+      expect(fast.reasoningEffort, isNull); // lite rejects "none"
+      expect(fast.jsonMode, isTrue);
+      final hq = LlmConfig.fromEnv({'LLM_API_KEY': 'k'}, true)!;
+      expect(hq.model, 'gemini-flash-latest');
+      expect(hq.reasoningEffort, 'none');
+    });
+
+    test('non-Gemini providers keep their model and skip Gemini params', () {
+      final c = LlmConfig.fromEnv({
+        'LLM_BASE_URL': 'https://api.groq.com/openai/v1/',
+        'LLM_MODEL': 'some-model',
+        'LLM_API_KEY': 'k',
+      }, true)!;
+      expect(c.model, 'some-model');
+      expect(c.reasoningEffort, isNull);
+      expect(c.jsonMode, isFalse);
     });
 
     test('local Ollama needs no key', () {
@@ -201,10 +230,87 @@ Meaning alpha
     });
   });
 
+  group('LlmClient retries', () {
+    LlmClient client(List<int> statuses, List<int> seen) {
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost/'))
+        ..httpClientAdapter = _ScriptedAdapter(statuses, seen);
+      return LlmClient(
+        const LlmConfig(baseUrl: 'http://localhost/', model: 'fake'),
+        dio: dio,
+        retryDelays: const [Duration.zero, Duration.zero],
+      );
+    }
+
+    test('retries 503 then succeeds', () async {
+      final seen = <int>[];
+      final j = await client([503, 200], seen)
+          .chatJson(system: 's', user: 'u');
+      expect(j['ok'], true);
+      expect(seen, [503, 200]);
+    });
+
+    test('gives up after retries with provider message', () async {
+      final seen = <int>[];
+      await expectLater(
+        client([503, 503, 503, 200], seen).chatJson(system: 's', user: 'u'),
+        throwsA(isA<LlmException>()
+            .having((e) => e.statusCode, 'status', 503)
+            .having((e) => e.message, 'message', contains('overloaded'))),
+      );
+      expect(seen.length, 3);
+    });
+
+    test('does not retry auth errors', () async {
+      final seen = <int>[];
+      await expectLater(
+        client([401, 200], seen).chatJson(system: 's', user: 'u'),
+        throwsA(isA<LlmException>()),
+      );
+      expect(seen, [401]);
+    });
+
+    test('404 surfaces Gemini list-wrapped message', () {
+      expect(
+        LlmClient.providerMessage([
+          {'error': {'message': 'model gone'}}
+        ]),
+        'model gone',
+      );
+    });
+  });
+
   test('lyricsHash is stable and content-sensitive', () {
     expect(SongMeaningService.lyricsHash('a\nb'),
         SongMeaningService.lyricsHash('a\nb'));
     expect(SongMeaningService.lyricsHash('a\nb'),
         isNot(SongMeaningService.lyricsHash('a\nc')));
   });
+}
+
+/// Returns the scripted status codes in order; 200 carries a JSON reply.
+class _ScriptedAdapter implements HttpClientAdapter {
+  final List<int> statuses;
+  final List<int> seen;
+  var _i = 0;
+  _ScriptedAdapter(this.statuses, this.seen);
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    final code = statuses[_i++];
+    seen.add(code);
+    final body = code == 200
+        ? jsonEncode({
+            'choices': [
+              {'message': {'content': '{"ok": true}'}}
+            ]
+          })
+        : jsonEncode({'error': {'message': 'status $code'}});
+    return ResponseBody.fromString(body, code, headers: {
+      Headers.contentTypeHeader: ['application/json'],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

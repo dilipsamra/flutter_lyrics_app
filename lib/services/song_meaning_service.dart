@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:drift/drift.dart' as drift;
 import 'package:flutter/foundation.dart';
 import '../database/translation_database.dart';
 import '../models/lyrics.dart';
@@ -11,26 +12,32 @@ import 'translation_service.dart';
 /// context), caches it per Spotify track, and falls back to offline engines
 /// when no AI provider is configured or the call fails.
 class SongMeaningService {
-  final LlmConfig? Function() _loadConfig;
+  final LlmConfig? Function(bool highQuality) _loadConfig;
   final TranslationDatabase? Function() _db;
   final TranslationService _fallback;
   final Future<Lyrics?> Function(Song song)? _findHumanTranslation;
 
-  /// Max unique lines per LLM request; longer songs are chunked.
-  static const chunkSize = 80;
+  /// Max unique lines per LLM request. Output tokens dominate latency, so
+  /// longer songs are split and the chunks run in parallel (each sees the
+  /// full song for context). A 93-line song took ~83s as one request.
+  static const chunkSize = 40;
+
+  /// Parallel requests per song; keeps well under free-tier RPM limits.
+  static const maxParallel = 3;
 
   SongMeaningService({
-    LlmConfig? Function()? loadConfig,
+    LlmConfig? Function(bool highQuality)? loadConfig,
     TranslationDatabase? Function()? db,
     TranslationService? fallback,
     Future<Lyrics?> Function(Song song)? findHumanTranslation,
   })  : _findHumanTranslation = findHumanTranslation,
-        _loadConfig = loadConfig ?? LlmConfig.fromEnv,
+        _loadConfig = loadConfig ?? ((hq) => LlmConfig.fromEnv(null, hq)),
         _db = db ?? (() => TranslationDatabase.shared),
         _fallback = fallback ?? TranslationService();
 
-  bool get aiAvailable => _loadConfig() != null;
-  String? get aiModel => _loadConfig()?.label;
+  bool get aiAvailable => _loadConfig(false) != null;
+  String? aiModel({bool highQuality = false}) =>
+      _loadConfig(highQuality)?.label;
 
   // ---------------------------------------------------------------- cache
 
@@ -47,17 +54,46 @@ class SongMeaningService {
     }
   }
 
-  Future<void> _save(SongTranslation t, String lyrics) async {
+  @visibleForTesting
+  Future<void> saveForTesting(SongTranslation t, String lyrics, Song song) =>
+      _save(t, lyrics, song);
+
+  Future<void> _save(SongTranslation t, String lyrics, Song song) async {
     try {
       await _db()?.saveSongTranslation(SongTranslationsCompanion.insert(
         songId: t.songId,
         payload: jsonEncode(t.toJson()),
         source: t.source,
         lyricsHash: lyricsHash(lyrics),
+        songJson: drift.Value(jsonEncode(song.toJson())),
       ));
     } catch (e) {
       debugPrint('Song translation cache write failed: $e');
     }
+  }
+
+  /// Songs translated before, newest first, for the library screen.
+  Future<List<SavedSongTranslation>> listSaved() async {
+    final rows = await _db()?.getSavedSongTranslations() ?? const [];
+    final out = <SavedSongTranslation>[];
+    for (final r in rows) {
+      try {
+        out.add(SavedSongTranslation(
+          song: Song.fromJson(jsonDecode(r.songJson!) as Map<String, dynamic>),
+          translation: SongTranslation.fromJson(
+                  jsonDecode(r.payload) as Map<String, dynamic>)
+              .copyWith(fromCache: true),
+          savedAt: r.createdAt,
+        ));
+      } catch (e) {
+        debugPrint('Skipping unreadable saved translation ${r.songId}: $e');
+      }
+    }
+    return out;
+  }
+
+  Future<void> deleteSaved(String songId) async {
+    await _db()?.deleteSongTranslation(songId);
   }
 
   // ------------------------------------------------------------ translate
@@ -66,6 +102,7 @@ class SongMeaningService {
     Song song,
     String lyrics, {
     bool forceRefresh = false,
+    bool highQuality = false,
   }) async {
     if (!forceRefresh) {
       final cached = await getCached(song.id, lyrics);
@@ -84,7 +121,7 @@ class SongMeaningService {
       }
     }
 
-    final config = _loadConfig();
+    final config = _loadConfig(highQuality);
     String? aiError;
     if (config != null) {
       try {
@@ -97,7 +134,7 @@ class SongMeaningService {
           humanTranslation: human?.lyrics,
           humanTranslationUrl: human?.sourceUrl,
         );
-        await _save(result, lyrics);
+        await _save(result, lyrics, song);
         return result;
       } on LlmException catch (e) {
         aiError = e.message;
@@ -113,7 +150,7 @@ class SongMeaningService {
         human: human.lyrics,
         url: human.sourceUrl,
       );
-      await _save(result, lyrics);
+      await _save(result, lyrics, song);
       return aiError == null ? result : result.copyWith(warning: aiError);
     }
 
@@ -147,17 +184,36 @@ class SongMeaningService {
     final themes = <String>[];
     final glossary = <String, SlangTerm>{};
 
-    for (var start = 0; start < prepared.unique.length; start += chunkSize) {
-      final end = (start + chunkSize).clamp(0, prepared.unique.length);
-      final chunk = <int, String>{
-        for (var i = start; i < end; i++) i + 1: prepared.unique[i],
-      };
-      final json = await client.chatJson(
-        system: _systemPrompt,
-        user: _userPrompt(title, artist, chunk,
-            isContinuation: start > 0, reference: humanTranslation),
-      );
+    final chunks = <Map<int, String>>[
+      for (var start = 0; start < prepared.unique.length; start += chunkSize)
+        {
+          for (var i = start;
+              i < (start + chunkSize).clamp(0, prepared.unique.length);
+              i++)
+            i + 1: prepared.unique[i],
+        },
+    ];
+    // Full song context only matters when the model sees part of it.
+    final context = chunks.length > 1 ? prepared.unique.join('\n') : null;
 
+    final replies = <Map<String, dynamic>>[];
+    for (var b = 0; b < chunks.length; b += maxParallel) {
+      final batch = chunks.skip(b).take(maxParallel).toList();
+      replies.addAll(await Future.wait([
+        for (final (i, chunk) in batch.indexed)
+          client.chatJson(
+            system: _systemPrompt,
+            user: _userPrompt(title, artist, chunk,
+                // Only the first chunk writes summary/themes.
+                isContinuation: b + i > 0,
+                fullSongContext: context,
+                reference: humanTranslation),
+          ),
+      ]));
+    }
+
+    for (final (i, json) in replies.indexed) {
+      final chunk = chunks[i];
       summary ??= _str(json['summary']);
       for (final t in (json['themes'] as List? ?? const [])) {
         final s = _str(t);
@@ -312,6 +368,7 @@ Respond with a single JSON object and nothing else.''';
     String artist,
     Map<int, String> lines, {
     bool isContinuation = false,
+    String? fullSongContext,
     String? reference,
   }) {
     final numbered = lines.entries.map((e) => '${e.key}: ${e.value}').join('\n');
@@ -325,7 +382,7 @@ Human translation:
 ${reference.length > 6000 ? reference.substring(0, 6000) : reference}''';
     return '''
 Song: "$title" by $artist
-${isContinuation ? 'This is a later part of a long song; translate only these lines.\n' : ''}
+${fullSongContext != null ? 'Full song, for context only:\n$fullSongContext\n\nTranslate ONLY the numbered lines further below.\n' : ''}${isContinuation ? 'This is a later part of the song: return "summary" as "" and "themes" as [].\n' : ''}
 Return JSON in exactly this shape:
 {
   "summary": "2-3 sentences: what the song is about, who is speaking to whom, and the mood",
@@ -403,4 +460,16 @@ class PreparedLine {
   final bool isHeader;
 
   PreparedLine(this.text, this.uniqueIndex, this.isHeader);
+}
+
+class SavedSongTranslation {
+  final Song song;
+  final SongTranslation translation;
+  final DateTime savedAt;
+
+  const SavedSongTranslation({
+    required this.song,
+    required this.translation,
+    required this.savedAt,
+  });
 }

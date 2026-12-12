@@ -1026,6 +1026,12 @@ class $SongTranslationsTable extends SongTranslations
   late final GeneratedColumn<String> lyricsHash = GeneratedColumn<String>(
       'lyrics_hash', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _songJsonMeta =
+      const VerificationMeta('songJson');
+  @override
+  late final GeneratedColumn<String> songJson = GeneratedColumn<String>(
+      'song_json', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _createdAtMeta =
       const VerificationMeta('createdAt');
   @override
@@ -1036,7 +1042,7 @@ class $SongTranslationsTable extends SongTranslations
       defaultValue: currentDateAndTime);
   @override
   List<GeneratedColumn> get $columns =>
-      [songId, payload, source, lyricsHash, createdAt];
+      [songId, payload, source, lyricsHash, songJson, createdAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1073,6 +1079,10 @@ class $SongTranslationsTable extends SongTranslations
     } else if (isInserting) {
       context.missing(_lyricsHashMeta);
     }
+    if (data.containsKey('song_json')) {
+      context.handle(_songJsonMeta,
+          songJson.isAcceptableOrUnknown(data['song_json']!, _songJsonMeta));
+    }
     if (data.containsKey('created_at')) {
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
@@ -1094,6 +1104,8 @@ class $SongTranslationsTable extends SongTranslations
           .read(DriftSqlType.string, data['${effectivePrefix}source'])!,
       lyricsHash: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}lyrics_hash'])!,
+      songJson: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}song_json']),
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
     );
@@ -1111,12 +1123,14 @@ class SongTranslationRow extends DataClass
   final String payload;
   final String source;
   final String lyricsHash;
+  final String? songJson;
   final DateTime createdAt;
   const SongTranslationRow(
       {required this.songId,
       required this.payload,
       required this.source,
       required this.lyricsHash,
+      this.songJson,
       required this.createdAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1125,6 +1139,9 @@ class SongTranslationRow extends DataClass
     map['payload'] = Variable<String>(payload);
     map['source'] = Variable<String>(source);
     map['lyrics_hash'] = Variable<String>(lyricsHash);
+    if (!nullToAbsent || songJson != null) {
+      map['song_json'] = Variable<String>(songJson);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -1135,6 +1152,9 @@ class SongTranslationRow extends DataClass
       payload: Value(payload),
       source: Value(source),
       lyricsHash: Value(lyricsHash),
+      songJson: songJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(songJson),
       createdAt: Value(createdAt),
     );
   }
@@ -1147,6 +1167,7 @@ class SongTranslationRow extends DataClass
       payload: serializer.fromJson<String>(json['payload']),
       source: serializer.fromJson<String>(json['source']),
       lyricsHash: serializer.fromJson<String>(json['lyricsHash']),
+      songJson: serializer.fromJson<String?>(json['songJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -1158,6 +1179,7 @@ class SongTranslationRow extends DataClass
       'payload': serializer.toJson<String>(payload),
       'source': serializer.toJson<String>(source),
       'lyricsHash': serializer.toJson<String>(lyricsHash),
+      'songJson': serializer.toJson<String?>(songJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -1167,12 +1189,14 @@ class SongTranslationRow extends DataClass
           String? payload,
           String? source,
           String? lyricsHash,
+          Value<String?> songJson = const Value.absent(),
           DateTime? createdAt}) =>
       SongTranslationRow(
         songId: songId ?? this.songId,
         payload: payload ?? this.payload,
         source: source ?? this.source,
         lyricsHash: lyricsHash ?? this.lyricsHash,
+        songJson: songJson.present ? songJson.value : this.songJson,
         createdAt: createdAt ?? this.createdAt,
       );
   SongTranslationRow copyWithCompanion(SongTranslationsCompanion data) {
@@ -1182,6 +1206,7 @@ class SongTranslationRow extends DataClass
       source: data.source.present ? data.source.value : this.source,
       lyricsHash:
           data.lyricsHash.present ? data.lyricsHash.value : this.lyricsHash,
+      songJson: data.songJson.present ? data.songJson.value : this.songJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1193,6 +1218,7 @@ class SongTranslationRow extends DataClass
           ..write('payload: $payload, ')
           ..write('source: $source, ')
           ..write('lyricsHash: $lyricsHash, ')
+          ..write('songJson: $songJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1200,7 +1226,7 @@ class SongTranslationRow extends DataClass
 
   @override
   int get hashCode =>
-      Object.hash(songId, payload, source, lyricsHash, createdAt);
+      Object.hash(songId, payload, source, lyricsHash, songJson, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1209,6 +1235,7 @@ class SongTranslationRow extends DataClass
           other.payload == this.payload &&
           other.source == this.source &&
           other.lyricsHash == this.lyricsHash &&
+          other.songJson == this.songJson &&
           other.createdAt == this.createdAt);
 }
 
@@ -1217,6 +1244,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
   final Value<String> payload;
   final Value<String> source;
   final Value<String> lyricsHash;
+  final Value<String?> songJson;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const SongTranslationsCompanion({
@@ -1224,6 +1252,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
     this.payload = const Value.absent(),
     this.source = const Value.absent(),
     this.lyricsHash = const Value.absent(),
+    this.songJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1232,6 +1261,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
     required String payload,
     required String source,
     required String lyricsHash,
+    this.songJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : songId = Value(songId),
@@ -1243,6 +1273,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
     Expression<String>? payload,
     Expression<String>? source,
     Expression<String>? lyricsHash,
+    Expression<String>? songJson,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -1251,6 +1282,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
       if (payload != null) 'payload': payload,
       if (source != null) 'source': source,
       if (lyricsHash != null) 'lyrics_hash': lyricsHash,
+      if (songJson != null) 'song_json': songJson,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1261,6 +1293,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
       Value<String>? payload,
       Value<String>? source,
       Value<String>? lyricsHash,
+      Value<String?>? songJson,
       Value<DateTime>? createdAt,
       Value<int>? rowid}) {
     return SongTranslationsCompanion(
@@ -1268,6 +1301,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
       payload: payload ?? this.payload,
       source: source ?? this.source,
       lyricsHash: lyricsHash ?? this.lyricsHash,
+      songJson: songJson ?? this.songJson,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -1288,6 +1322,9 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
     if (lyricsHash.present) {
       map['lyrics_hash'] = Variable<String>(lyricsHash.value);
     }
+    if (songJson.present) {
+      map['song_json'] = Variable<String>(songJson.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1304,6 +1341,7 @@ class SongTranslationsCompanion extends UpdateCompanion<SongTranslationRow> {
           ..write('payload: $payload, ')
           ..write('source: $source, ')
           ..write('lyricsHash: $lyricsHash, ')
+          ..write('songJson: $songJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1819,6 +1857,7 @@ typedef $$SongTranslationsTableCreateCompanionBuilder
   required String payload,
   required String source,
   required String lyricsHash,
+  Value<String?> songJson,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -1828,6 +1867,7 @@ typedef $$SongTranslationsTableUpdateCompanionBuilder
   Value<String> payload,
   Value<String> source,
   Value<String> lyricsHash,
+  Value<String?> songJson,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -1852,6 +1892,9 @@ class $$SongTranslationsTableFilterComposer
 
   ColumnFilters<String> get lyricsHash => $composableBuilder(
       column: $table.lyricsHash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get songJson => $composableBuilder(
+      column: $table.songJson, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
@@ -1878,6 +1921,9 @@ class $$SongTranslationsTableOrderingComposer
   ColumnOrderings<String> get lyricsHash => $composableBuilder(
       column: $table.lyricsHash, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get songJson => $composableBuilder(
+      column: $table.songJson, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 }
@@ -1902,6 +1948,9 @@ class $$SongTranslationsTableAnnotationComposer
 
   GeneratedColumn<String> get lyricsHash => $composableBuilder(
       column: $table.lyricsHash, builder: (column) => column);
+
+  GeneratedColumn<String> get songJson =>
+      $composableBuilder(column: $table.songJson, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -1939,6 +1988,7 @@ class $$SongTranslationsTableTableManager extends RootTableManager<
             Value<String> payload = const Value.absent(),
             Value<String> source = const Value.absent(),
             Value<String> lyricsHash = const Value.absent(),
+            Value<String?> songJson = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
@@ -1947,6 +1997,7 @@ class $$SongTranslationsTableTableManager extends RootTableManager<
             payload: payload,
             source: source,
             lyricsHash: lyricsHash,
+            songJson: songJson,
             createdAt: createdAt,
             rowid: rowid,
           ),
@@ -1955,6 +2006,7 @@ class $$SongTranslationsTableTableManager extends RootTableManager<
             required String payload,
             required String source,
             required String lyricsHash,
+            Value<String?> songJson = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
@@ -1963,6 +2015,7 @@ class $$SongTranslationsTableTableManager extends RootTableManager<
             payload: payload,
             source: source,
             lyricsHash: lyricsHash,
+            songJson: songJson,
             createdAt: createdAt,
             rowid: rowid,
           ),

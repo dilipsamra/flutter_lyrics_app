@@ -40,4 +40,24 @@ void main() {
     }
   }, skip: live ? false : 'Set RUN_LIVE=1 to call Genius',
       timeout: const Timeout(Duration(minutes: 3)));
+
+  test('Gurmukhi song exposes aligned romanization', () async {
+    dotenv.testLoad(fileInput: File('.env').readAsStringSync());
+    final genius = GeniusService();
+    final lyrics = await genius.getLyrics('295', 'Sidhu Moose Wala');
+    final url = lyrics.translationUrls['romanization'];
+    bool content(String l) =>
+        l.trim().isNotEmpty && !RegExp(r'^\s*\[.*\]\s*$').hasMatch(l);
+    final orig = lyrics.lyrics.split('\n').where(content).length;
+    final rom = url == null
+        ? null
+        : (await genius.fetchLyricsText(url)).split('\n').where(content).length;
+    // ignore: avoid_print
+    print('language=${lyrics.language} romanizationLinked=${url != null} '
+        'contentLines original=$orig romanized=$rom');
+    expect(lyrics.language, 'pa');
+    expect(url, isNotNull);
+  }, skip: live ? false : 'Set RUN_LIVE=1 to call Genius',
+      timeout: const Timeout(Duration(minutes: 2)));
 }
+

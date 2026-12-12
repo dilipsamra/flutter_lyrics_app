@@ -58,6 +58,10 @@ class LanguageDetector {
     'ankhan': 1, 'yaaran': 1, 'yaara': 0.5, 'channa': 0.6, 'chann': 0.6,
     'mahiya': 0.6, 'bhangra': 1, 'boliyan': 1, 'gaddi': 1, 'theke': 1,
     'laare': 1, 'laara': 1, 'sardar': 0.7, 'sardaar': 0.7, 'putt': 1,
+    // "ch" = contracted "vich" (in); common in titles: "Kacherian Ch ..."
+    'ch': 0.6, 'lagde': 1, 'mele': 0.8, 'mela': 0.6,
+    'kacherian': 1, 'kachehrian': 1, 'kacheriyan': 1, 'nachna': 1,
+    'jawani': 0.7, 'jawaani': 0.7, 'gidha': 1, 'giddha': 1,
   };
 
   /// Lowercased artist names. Matched against each artist on the track.
@@ -80,6 +84,16 @@ class LanguageDetector {
     'deep jandu', 'sidhu', 'manni sandhu', 'yeah proof', 'g sidhu',
     'arjan', 'tarsem jassar', 'kulshan sandhu', 'jind', 'satbir aujla',
     'nirvair pannu', 'prabh gill', 'sajjan adeeb', 'dilraj grewal',
+    // Classic-era / UK bhangra
+    'kulwinder dhillon', 'hans raj hans', 'sardool sikander',
+    'manmohan waris', 'kamal heer', 'sangtar', 'harbhajan mann',
+    'lehmber hussainpuri', 'debi makhsoospuri', 'miss pooja',
+    'amar singh chamkila', 'chamkila', 'gurkirpal surapuri', 'pammi bai',
+    'bhinda jatt', 'sukshinder shinda', 'labh janjua', 'channi singh',
+    'alaap', 'heera group', 'apna sangeet', 'b21', 'bally sagoo',
+    'juggy d', 'h-dhami', 'nachhatar gill', 'feroz khan', 'aman hayer',
+    'kaler kanth', 'master saleem', 'balkar sidhu', 'kanth kaler',
+    'rdb', 'jk', 'tigerstyle',
   };
 
   // Ambiguous single-word names are only trusted together with other signals.
@@ -87,6 +101,7 @@ class LanguageDetector {
     'bir', 'ikky', 'intense', 'ninja', 'garry', 'sidhu', 'arjan', 'jind',
     'sukha', 'ezu', 'kaka', 'shubh', 'sultaan', 'diljit', 'badshah',
     'yo yo honey singh', 'guru randhawa', 'imran khan',
+    'rdb', 'jk', 'feroz khan',
   };
 
   /// Guess from Spotify metadata only (used on search results).

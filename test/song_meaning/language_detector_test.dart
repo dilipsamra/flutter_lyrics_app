@@ -38,6 +38,20 @@ void main() {
       expect(g.isPunjabi, isTrue);
     });
 
+    test('classic-era artist and "ch" title', () {
+      expect(
+          d.detectFromSong(_song(
+                  name: 'Kacherian Ch Mele Lagde', artist: 'Kulwinder Dhillon'))
+              .confidence,
+          DetectionConfidence.high);
+      // Title alone (unknown artist) is also enough.
+      expect(
+          d.detectFromSong(
+                  _song(name: 'Kacherian Ch Mele Lagde', artist: 'Unknown Band'))
+              .isPunjabi,
+          isTrue);
+    });
+
     test('ambiguous single-name artist alone is not enough', () {
       final g = d.detectFromSong(_song(name: 'Night Drive', artist: 'Garry'));
       expect(g.isPunjabi, isFalse);

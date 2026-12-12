@@ -20,6 +20,7 @@ class _FakeClient extends LlmClient {
     required String system,
     required String user,
     double temperature = 0.2,
+    Map<String, dynamic>? schema,
   }) async {
     calls++;
     lastUser = user;
@@ -269,6 +270,39 @@ Meaning alpha
       expect(seen, [401]);
     });
 
+    test('retries once on malformed JSON, then succeeds', () async {
+      final seen = <int>[];
+      final j = await client([_badJson, 200], seen)
+          .chatJson(system: 's', user: 'u');
+      expect(j['ok'], true);
+      expect(seen, [_badJson, 200]);
+    });
+
+    test('gives up after a second malformed reply', () async {
+      final seen = <int>[];
+      await expectLater(
+        client([_badJson, _badJson, 200], seen).chatJson(system: 's', user: 'u'),
+        throwsA(isA<LlmException>().having((e) => e.isBadOutput, 'bad', true)),
+      );
+      expect(seen.length, 2);
+    });
+
+    test('sends schema as json_schema in JSON mode', () async {
+      final adapter = _ScriptedAdapter([200], []);
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost/'))
+        ..httpClientAdapter = adapter;
+      await LlmClient(
+        const LlmConfig(
+            baseUrl: 'http://localhost/', model: 'fake', jsonMode: true),
+        dio: dio,
+      ).chatJson(
+          system: 's', user: 'u', schema: SongMeaningService.replySchema);
+      final rf = adapter.lastBody!['response_format'] as Map;
+      expect(rf['type'], 'json_schema');
+      expect((rf['json_schema'] as Map)['schema'],
+          SongMeaningService.replySchema);
+    });
+
     test('404 surfaces Gemini list-wrapped message', () {
       expect(
         LlmClient.providerMessage([
@@ -287,18 +321,35 @@ Meaning alpha
   });
 }
 
+/// Pseudo-status: HTTP 200 whose message content is malformed JSON.
+const _badJson = 299;
+
 /// Returns the scripted status codes in order; 200 carries a JSON reply.
 class _ScriptedAdapter implements HttpClientAdapter {
   final List<int> statuses;
   final List<int> seen;
+  Map<String, dynamic>? lastBody;
   var _i = 0;
   _ScriptedAdapter(this.statuses, this.seen);
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    lastBody = options.data is Map<String, dynamic>
+        ? options.data as Map<String, dynamic>
+        : null;
     final code = statuses[_i++];
     seen.add(code);
+    if (code == _badJson) {
+      return ResponseBody.fromString(
+          jsonEncode({
+            'choices': [
+              {'message': {'content': '{"glossary": [{"term": "x", "y."}]}'}}
+            ]
+          }),
+          200,
+          headers: {Headers.contentTypeHeader: ['application/json']});
+    }
     final body = code == 200
         ? jsonEncode({
             'choices': [

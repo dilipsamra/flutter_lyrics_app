@@ -1,7 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_lyrics_app/services/punjabi_translation/translation_engine.dart';
-import 'package:flutter_lyrics_app/models/translation_result.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -336,8 +334,9 @@ void main() {
       // Line with low coverage should trigger GPT fallback
       final result = await gptEngine.translateLine('xyz abc def unknown');
       
-      // Should indicate GPT fallback was attempted
-      expect(result.source, anyOf('glossary', 'gpt-fallback'));
+      // GPT fallback was attempted. Without an OpenAI key in tests it fails,
+      // and the engine reports that instead of pretending it succeeded.
+      expect(result.source, anyOf('gpt-fallback', 'glossary-with-gpt-error'));
     });
   });
 

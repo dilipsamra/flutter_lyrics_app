@@ -119,6 +119,10 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
      (Gurmukhi script, known Punjabi artists, or Punjabi words in the title)
    - Open one: once lyrics load, a banner offers **See English meaning**
      (other songs get a smaller "Translate meaning to English" link)
+   - If Genius has a human **English Translation** page for the song, it's used first:
+     shown in full, and passed to the AI as the reference for its line-by-line meaning
+   - Lyrics are matched to Genius by scored title/artist similarity (handles "feat.",
+     film suffixes and romanization variants like Sohnee/Sohni) instead of the first hit
    - The whole song is translated in one AI call with full context, then saved on-device;
      reopening the song is instant and free
    - Switch views:

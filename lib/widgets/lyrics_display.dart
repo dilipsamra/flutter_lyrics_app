@@ -62,7 +62,8 @@ class LyricsDisplay extends StatelessWidget {
             Expanded(
               child: Text(
                 aiAvailable
-                    ? 'Working out the meaning with ${aiModel ?? 'AI'}…\n'
+                    ? 'Checking Genius for a human translation, then '
+                        'working out the meaning with ${aiModel ?? 'AI'}…\n'
                         'First time only; it\'s saved for next time.'
                     : 'Translating offline…',
                 style: TextStyle(color: scheme.onSecondaryContainer),
@@ -249,6 +250,39 @@ class LyricsDisplay extends StatelessWidget {
   }
 
   Widget _buildLineByLine(BuildContext context, SongTranslation t) {
+    if (!t.hasLineMeanings) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.format_align_left, size: 48, color: Colors.grey[400]),
+              const SizedBox(height: 12),
+              Text(
+                'The human translation doesn\'t line up with these lyrics '
+                'line by line.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey[700]),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                onPressed: () =>
+                    onViewModeChanged(TranslationViewMode.meaning),
+                child: const Text('Read it in Meaning'),
+              ),
+              if (aiAvailable) ...[
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: onRetranslate,
+                  child: const Text('Align with AI'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: t.lines.length + 1,
@@ -295,7 +329,7 @@ class LyricsDisplay extends StatelessWidget {
           Text('What it\'s about', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           Text(t.summary!, style: const TextStyle(fontSize: 16, height: 1.6)),
-        ] else
+        ] else if (!t.hasHumanTranslation)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -356,6 +390,26 @@ class LyricsDisplay extends StatelessWidget {
               ),
             ),
         ],
+        // Show the human translation in full when it's the main source, or
+        // when it couldn't be aligned line by line.
+        if (t.hasHumanTranslation &&
+            (t.source == 'genius' || !t.hasLineMeanings)) ...[
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Icon(Icons.people_outline,
+                  size: 18, color: theme.colorScheme.primary),
+              const SizedBox(width: 6),
+              Text('English translation by Genius contributors',
+                  style: theme.textTheme.titleMedium),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            t.humanTranslation!,
+            style: const TextStyle(fontSize: 15, height: 1.7),
+          ),
+        ],
         const SizedBox(height: 24),
         _attribution(context),
       ],
@@ -369,7 +423,10 @@ class LyricsDisplay extends StatelessWidget {
     final parts = ['Lyrics: Genius'];
     if (t != null) {
       final src = switch (t.source) {
+        'ai' when t.hasHumanTranslation =>
+          'AI (${t.sourceLabel}) guided by Genius human translation',
         'ai' => 'AI (${t.sourceLabel})',
+        'genius' => 'Genius English Translations (human)',
         'google' => 'Google Translate',
         _ => 'Offline glossary (rough)',
       };

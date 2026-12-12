@@ -65,7 +65,9 @@ class TranslationResult {
       source: 'none',
       confidence: 0.0,
       wordsTranslated: 0,
-      totalWords: originalText.split(RegExp(r'\s+')).length,
+      totalWords: originalText.trim().isEmpty
+          ? 0
+          : originalText.trim().split(RegExp(r'\s+')).length,
     );
   }
 

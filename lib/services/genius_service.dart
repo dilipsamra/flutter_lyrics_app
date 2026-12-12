@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:html/parser.dart' as html_parser;
 import '../models/lyrics.dart';
+import 'genius_matcher.dart';
 
 /// Service for interacting with Genius API and fetching lyrics
 class GeniusService {
@@ -21,10 +23,10 @@ class GeniusService {
     return token;
   }
 
-  /// Search for a song on Genius
-  Future<Map<String, dynamic>?> searchSong(String songTitle, String artist) async {
+  final GeniusMatcher _matcher = const GeniusMatcher();
+
+  Future<List<dynamic>> _search(String query) async {
     try {
-      final query = '$songTitle $artist';
       final response = await _dio.get(
         '/search',
         queryParameters: {'q': query},
@@ -32,21 +34,116 @@ class GeniusService {
           headers: {'Authorization': 'Bearer $_accessToken'},
         ),
       );
-
-      final hits = response.data['response']['hits'] as List<dynamic>;
-      
-      if (hits.isEmpty) {
-        return null;
-      }
-
-      // Return the first matching song
-      return hits.first as Map<String, dynamic>;
+      return _hitsFrom(response.data);
     } on DioException catch (e) {
       throw Exception('Failed to search Genius: ${e.message}');
-    } catch (e) {
-      throw Exception('Failed to search Genius: $e');
     }
   }
+
+  /// Genius occasionally answers with a non-JSON body (throttling / edge
+  /// errors); Dio then hands back a String.
+  static List<dynamic> _hitsFrom(Object? data) {
+    var d = data;
+    if (d is String) {
+      try {
+        d = jsonDecode(d);
+      } on FormatException {
+        throw Exception('Genius returned an unexpected response (rate limited?). '
+            'Try again shortly.');
+      }
+    }
+    Object? hits;
+    if (d is Map && d['response'] is Map) {
+      hits = (d['response'] as Map)['hits'];
+    }
+    if (hits is! List) {
+      throw Exception('Genius search response had no results list');
+    }
+    return hits;
+  }
+
+  /// Search for the original-lyrics page of a song.
+  ///
+  /// Hits are scored by title/artist similarity instead of trusting the
+  /// first result; Genius translation/romanization pages are skipped.
+  /// Returns null rather than a wrong song when nothing matches well.
+  Future<Map<String, dynamic>?> searchSong(String songTitle, String artist) async {
+    final cleanTitle = GeniusMatcher.cleanForQuery(songTitle);
+    final primaryArtist = GeniusMatcher.spotifyArtists(artist).firstOrNull ?? artist;
+
+    final queries = <String>{
+      '$cleanTitle $primaryArtist',
+      '$songTitle $artist',
+      cleanTitle,
+    };
+    for (final q in queries) {
+      final hits = await _search(q);
+      final best = _matcher.bestOriginal(hits, songTitle, artist);
+      if (best != null) return best;
+    }
+    return null;
+  }
+
+  /// Song details (language, linked translations) by Genius id.
+  final Map<int, Map<String, dynamic>> _songDetails = {};
+
+  /// Genius id of the original page matched for a (title, artist).
+  final Map<String, int> _matchedIds = {};
+
+  Future<Map<String, dynamic>> _getSongDetails(int id) async {
+    final cached = _songDetails[id];
+    if (cached != null) return cached;
+    final response = await _dio.get(
+      '/songs/$id',
+      queryParameters: {'text_format': 'plain'},
+      options: Options(headers: {'Authorization': 'Bearer $_accessToken'}),
+    );
+    final song = response.data['response']['song'] as Map<String, dynamic>;
+    return _songDetails[id] = song;
+  }
+
+  /// Look for a human-made English translation of a song.
+  ///
+  /// Uses the song's linked `translation_songs` on Genius (authoritative);
+  /// falls back to searching "Genius English Translations" pages.
+  /// Returns null when none exists, which is common for newer tracks.
+  Future<Lyrics?> findEnglishTranslation(String songTitle, String artist) async {
+    var id = _matchedIds[_key(songTitle, artist)];
+    if (id == null) {
+      final hit = await searchSong(songTitle, artist);
+      id = hit?['result']?['id'] as int?;
+    }
+    if (id != null) {
+      final details = await _getSongDetails(id);
+      // Lyrics already in English: nothing to translate.
+      if (details['language'] == 'en') return null;
+      final url = Lyrics.translationUrlsFrom(details)['en'];
+      if (url != null) {
+        final text = await _scrapeLyrics(url);
+        return Lyrics(
+          songTitle: '$songTitle (English Translation)',
+          artist: 'Genius English Translations',
+          lyrics: text,
+          sourceUrl: url,
+          language: 'en',
+        );
+      }
+      // Genius knows the song and lists no English translation.
+      return null;
+    }
+
+    final cleanTitle = GeniusMatcher.cleanForQuery(songTitle);
+    final primaryArtist = GeniusMatcher.spotifyArtists(artist).firstOrNull ?? artist;
+    final hits = await _search(
+        'Genius English Translations $primaryArtist $cleanTitle');
+    final best = _matcher.bestEnglishTranslation(hits, songTitle, artist);
+    if (best == null) return null;
+    final text = await _scrapeLyrics(best['result']['url'] as String);
+    return Lyrics.fromGeniusJson(best, text);
+  }
+
+  static String _key(String title, String artist) =>
+      '${title.toLowerCase()}|${artist.toLowerCase()}';
 
   /// Scrape lyrics from Genius song page
   Future<String> _scrapeLyrics(String url) async {
@@ -158,16 +255,18 @@ class GeniusService {
         throw Exception('Song not found on Genius');
       }
 
-      // searchResult is the full hit object with 'result' key
-      final songData = searchResult['result'] as Map<String, dynamic>;
-      
-      final songUrl = songData['url'] as String;
+      var songData = searchResult['result'] as Map<String, dynamic>;
+      final id = songData['id'] as int?;
+      if (id != null) {
+        _matchedIds[_key(songTitle, artist)] = id;
+        // Full details add language + linked translations; optional.
+        try {
+          songData = await _getSongDetails(id);
+        } catch (_) {}
+      }
 
-      // Scrape lyrics from the song page
-      final lyricsText = await _scrapeLyrics(songUrl);
-
-      // Pass only the result part to Lyrics.fromGeniusJson
-      return Lyrics.fromGeniusJson(searchResult, lyricsText);
+      final lyricsText = await _scrapeLyrics(songData['url'] as String);
+      return Lyrics.fromGeniusJson({'result': songData}, lyricsText);
     } catch (e) {
       throw Exception('Failed to get lyrics: $e');
     }
@@ -184,11 +283,11 @@ class GeniusService {
         ),
       );
 
-      final songData = response.data['response'];
-      final songUrl = songData['song']['url'] as String;
-      final lyricsText = await _scrapeLyrics(songUrl);
+      final song = response.data['response']['song'] as Map<String, dynamic>;
+      final lyricsText = await _scrapeLyrics(song['url'] as String);
 
-      return Lyrics.fromGeniusJson(songData, lyricsText);
+      // fromGeniusJson expects a search-hit shape: {'result': song}
+      return Lyrics.fromGeniusJson({'result': song}, lyricsText);
     } on DioException catch (e) {
       throw Exception('Failed to get lyrics by ID: ${e.message}');
     } catch (e) {

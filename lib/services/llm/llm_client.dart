@@ -7,20 +7,32 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 /// Works with any provider exposing `/chat/completions`:
 /// - Google Gemini (free tier, default):
 ///     LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-///     LLM_MODEL=gemini-2.5-flash
+///     LLM_MODEL=gemini-flash-latest
 /// - Groq (free tier):   https://api.groq.com/openai/v1/
 /// - OpenRouter (:free models): https://openrouter.ai/api/v1/
-/// - Ollama (local, no key): http://<host>:11434/v1/
+/// - Ollama (local, no key): `http://<host>:11434/v1/`
 class LlmConfig {
   final String baseUrl;
   final String model;
   final String? apiKey;
 
-  const LlmConfig({required this.baseUrl, required this.model, this.apiKey});
+  /// OpenAI-style `reasoning_effort` ("none"/"low"/"medium"/"high"). Thinking
+  /// models are much slower at high effort with little gain for lyrics.
+  /// Null = don't send (some providers reject unknown params).
+  final String? reasoningEffort;
+
+  const LlmConfig({
+    required this.baseUrl,
+    required this.model,
+    this.apiKey,
+    this.reasoningEffort,
+  });
 
   static const defaultBaseUrl =
       'https://generativelanguage.googleapis.com/v1beta/openai/';
-  static const defaultModel = 'gemini-2.5-flash';
+  // Alias that tracks Google's current Flash model; pinned versions get
+  // retired for new keys (2.5-flash already is).
+  static const defaultModel = 'gemini-flash-latest';
 
   /// Build config from .env. Returns null if no usable provider is configured.
   static LlmConfig? fromEnv([Map<String, String>? env]) {
@@ -31,7 +43,14 @@ class LlmConfig {
 
     // Local servers (Ollama, LM Studio) don't need a key; hosted ones do.
     if (apiKey == null && !_isLocal(baseUrl)) return null;
-    return LlmConfig(baseUrl: baseUrl, model: model, apiKey: apiKey);
+    final effort = _nonEmpty(e['LLM_REASONING_EFFORT']) ??
+        (baseUrl.contains('generativelanguage.googleapis.com') ? 'none' : null);
+    return LlmConfig(
+      baseUrl: baseUrl,
+      model: model,
+      apiKey: apiKey,
+      reasoningEffort: effort == 'off' ? null : effort,
+    );
   }
 
   static String? _nonEmpty(String? v) {
@@ -53,7 +72,7 @@ class LlmConfig {
         host.endsWith('.ts.net');
   }
 
-  /// Short human label, e.g. "gemini-2.5-flash".
+  /// Short human label, e.g. "gemini-flash-latest".
   String get label => model;
 }
 
@@ -101,6 +120,8 @@ class LlmClient {
         data: {
           'model': config.model,
           'temperature': temperature,
+          if (config.reasoningEffort != null)
+            'reasoning_effort': config.reasoningEffort,
           'messages': [
             {'role': 'system', 'content': system},
             {'role': 'user', 'content': user},
@@ -109,10 +130,13 @@ class LlmClient {
       );
     } on DioException catch (e) {
       final code = e.response?.statusCode;
+      final detail = providerMessage(e.response?.data);
       final msg = switch (code) {
         401 || 403 => 'API key rejected by ${config.baseUrl}',
         429 => 'Free-tier rate limit hit. Try again in a minute.',
-        _ => e.message ?? 'Network error',
+        404 => 'Model "${config.model}" not available'
+            '${detail != null ? ': $detail' : ''}. Set LLM_MODEL in .env.',
+        _ => detail ?? e.message ?? 'Network error',
       };
       throw LlmException(msg, statusCode: code);
     }
@@ -125,6 +149,21 @@ class LlmClient {
       throw LlmException('Empty response from model');
     }
     return extractJsonObject(content);
+  }
+
+  /// Extract the human-readable error from an OpenAI-style or Gemini-style
+  /// (list-wrapped) error body.
+  static String? providerMessage(Object? body) {
+    try {
+      var b = body is String ? jsonDecode(body) : body;
+      if (b is List && b.isNotEmpty) b = b.first;
+      if (b is Map) {
+        final err = b['error'];
+        if (err is Map && err['message'] is String) return err['message'] as String;
+        if (err is String) return err;
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Pull the first JSON object out of a model reply, tolerating

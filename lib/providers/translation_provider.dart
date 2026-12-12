@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
+import 'lyrics_provider.dart';
 import '../models/song_translation.dart';
 import '../services/language_detector.dart';
 import '../services/song_meaning_service.dart';
@@ -11,7 +12,12 @@ final translationServiceProvider = Provider<TranslationService>((ref) {
 });
 
 final songMeaningServiceProvider = Provider<SongMeaningService>((ref) {
-  return SongMeaningService(fallback: ref.read(translationServiceProvider));
+  final genius = ref.read(geniusServiceProvider);
+  return SongMeaningService(
+    fallback: ref.read(translationServiceProvider),
+    findHumanTranslation: (song) =>
+        genius.findEnglishTranslation(song.name, song.artist),
+  );
 });
 
 final languageDetectorProvider = Provider<LanguageDetector>((ref) {

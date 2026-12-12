@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
 import '../providers/lyrics_provider.dart';
 import '../providers/translation_provider.dart';
+import '../services/language_detector.dart';
 import '../widgets/lyrics_display.dart';
 
 /// Screen displaying song lyrics with translation options
@@ -53,8 +54,11 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
         ),
       );
     } else if (state.value != null) {
+      // Unaligned human translations read better as a block.
       ref.read(translationViewModeProvider.notifier).state =
-          TranslationViewMode.lineByLine;
+          state.value!.hasLineMeanings
+              ? TranslationViewMode.lineByLine
+              : TranslationViewMode.meaning;
     }
   }
 
@@ -119,7 +123,7 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
               color: Theme.of(context).cardColor,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 4,
                   offset: const Offset(0, 2),
                 ),
@@ -232,10 +236,13 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                 }
 
                 final detector = ref.read(languageDetectorProvider);
-                final language = detector.combine(
-                  ref.read(songLanguageProvider(widget.song)),
-                  detector.detectFromLyrics(lyrics.lyrics),
-                );
+                final language = lyrics.language == 'pa'
+                    ? const LanguageGuess(true, DetectionConfidence.high,
+                        'Genius lists these lyrics as Punjabi')
+                    : detector.combine(
+                        ref.read(songLanguageProvider(widget.song)),
+                        detector.detectFromLyrics(lyrics.lyrics),
+                      );
 
                 return LyricsDisplay(
                   lyrics: lyrics,

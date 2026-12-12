@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../database/translation_database.dart';
 import '../models/translation_result.dart';
 import '../services/punjabi_translation/romanization_normalizer.dart';
@@ -42,7 +43,7 @@ class TranslationCacheService {
       return null;
     } catch (e) {
       // If cache fails, return null to trigger fresh translation
-      print('Cache lookup error: $e');
+      debugPrint('Cache lookup error: $e');
       return null;
     }
   }
@@ -71,7 +72,7 @@ class TranslationCacheService {
       );
     } catch (e) {
       // Log but don't throw - cache failures shouldn't break translations
-      print('Cache save error: $e');
+      debugPrint('Cache save error: $e');
     }
   }
 

@@ -12,7 +12,12 @@ class SongTranslation {
   /// Slang / cultural terms used in the song.
   final List<SlangTerm> glossary;
 
-  /// Where it came from: 'ai', 'offline-glossary', 'google'.
+  /// Human English translation from Genius contributors, if one exists.
+  /// Not necessarily line-aligned with the original.
+  final String? humanTranslation;
+  final String? humanTranslationUrl;
+
+  /// Where it came from: 'ai', 'genius', 'offline-glossary', 'google'.
   final String source;
 
   /// Model name or engine label shown in the UI.
@@ -34,12 +39,20 @@ class SongTranslation {
     this.summary,
     this.themes = const [],
     this.glossary = const [],
+    this.humanTranslation,
+    this.humanTranslationUrl,
     this.isRough = false,
     this.fromCache = false,
     this.warning,
   });
 
   bool get hasMeaning => summary != null && summary!.trim().isNotEmpty;
+
+  bool get hasHumanTranslation =>
+      humanTranslation != null && humanTranslation!.trim().isNotEmpty;
+
+  /// False when we only have an unaligned block translation.
+  bool get hasLineMeanings => lines.any((l) => l.meaning != null);
 
   /// Plain English text, line-aligned with the original lyrics.
   String get meaningText => lines.map((l) => l.displayMeaning).join('\n');
@@ -53,6 +66,8 @@ class SongTranslation {
         summary: summary,
         themes: themes,
         glossary: glossary,
+        humanTranslation: humanTranslation,
+        humanTranslationUrl: humanTranslationUrl,
         isRough: isRough,
         fromCache: fromCache ?? this.fromCache,
         warning: warning ?? this.warning,
@@ -64,6 +79,9 @@ class SongTranslation {
         'themes': themes,
         'lines': lines.map((l) => l.toJson()).toList(),
         'glossary': glossary.map((g) => g.toJson()).toList(),
+        if (humanTranslation != null) 'humanTranslation': humanTranslation,
+        if (humanTranslationUrl != null)
+          'humanTranslationUrl': humanTranslationUrl,
         'source': source,
         'sourceLabel': sourceLabel,
         'isRough': isRough,
@@ -79,6 +97,8 @@ class SongTranslation {
         glossary: (json['glossary'] as List? ?? const [])
             .map((g) => SlangTerm.fromJson(g as Map<String, dynamic>))
             .toList(),
+        humanTranslation: json['humanTranslation'] as String?,
+        humanTranslationUrl: json['humanTranslationUrl'] as String?,
         source: json['source'] as String,
         sourceLabel: json['sourceLabel'] as String? ?? json['source'] as String,
         isRough: json['isRough'] as bool? ?? false,

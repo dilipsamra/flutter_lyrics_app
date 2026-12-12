@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../database/translation_database.dart';
+import '../models/lyrics.dart';
 import '../models/song.dart';
 import '../models/song_translation.dart';
 import 'llm/llm_client.dart';
@@ -13,6 +14,7 @@ class SongMeaningService {
   final LlmConfig? Function() _loadConfig;
   final TranslationDatabase? Function() _db;
   final TranslationService _fallback;
+  final Future<Lyrics?> Function(Song song)? _findHumanTranslation;
 
   /// Max unique lines per LLM request; longer songs are chunked.
   static const chunkSize = 80;
@@ -21,7 +23,9 @@ class SongMeaningService {
     LlmConfig? Function()? loadConfig,
     TranslationDatabase? Function()? db,
     TranslationService? fallback,
-  })  : _loadConfig = loadConfig ?? LlmConfig.fromEnv,
+    Future<Lyrics?> Function(Song song)? findHumanTranslation,
+  })  : _findHumanTranslation = findHumanTranslation,
+        _loadConfig = loadConfig ?? LlmConfig.fromEnv,
         _db = db ?? (() => TranslationDatabase.shared),
         _fallback = fallback ?? TranslationService();
 
@@ -68,6 +72,18 @@ class SongMeaningService {
       if (cached != null) return cached;
     }
 
+    // A human translation from Genius contributors beats any model on
+    // slang and cultural meaning; use it when one exists.
+    Lyrics? human;
+    if (_findHumanTranslation != null) {
+      try {
+        final h = await _findHumanTranslation!(song);
+        if (h != null && !h.isEmpty) human = h;
+      } catch (e) {
+        debugPrint('Human translation lookup failed: $e');
+      }
+    }
+
     final config = _loadConfig();
     String? aiError;
     if (config != null) {
@@ -78,6 +94,8 @@ class SongMeaningService {
           title: song.name,
           artist: song.artist,
           lyrics: lyrics,
+          humanTranslation: human?.lyrics,
+          humanTranslationUrl: human?.sourceUrl,
         );
         await _save(result, lyrics);
         return result;
@@ -88,8 +106,19 @@ class SongMeaningService {
       }
     }
 
-    // Fallbacks are not cached: they're low quality and we want the AI
-    // version next time it's available.
+    if (human != null) {
+      final result = fromHumanTranslation(
+        songId: song.id,
+        lyrics: lyrics,
+        human: human.lyrics,
+        url: human.sourceUrl,
+      );
+      await _save(result, lyrics);
+      return aiError == null ? result : result.copyWith(warning: aiError);
+    }
+
+    // Machine fallbacks are not cached: they're low quality and we want the
+    // AI version next time it's available.
     final fallback = await _offlineTranslate(song.id, lyrics);
     return fallback.copyWith(
       warning: aiError ??
@@ -105,6 +134,8 @@ class SongMeaningService {
     required String title,
     required String artist,
     required String lyrics,
+    String? humanTranslation,
+    String? humanTranslationUrl,
   }) async {
     final prepared = PreparedLyrics.from(lyrics);
     if (prepared.unique.isEmpty) {
@@ -123,7 +154,8 @@ class SongMeaningService {
       };
       final json = await client.chatJson(
         system: _systemPrompt,
-        user: _userPrompt(title, artist, chunk, isContinuation: start > 0),
+        user: _userPrompt(title, artist, chunk,
+            isContinuation: start > 0, reference: humanTranslation),
       );
 
       summary ??= _str(json['summary']);
@@ -173,8 +205,47 @@ class SongMeaningService {
       themes: themes.take(6).toList(),
       lines: lines,
       glossary: glossary.values.take(15).toList(),
+      humanTranslation: humanTranslation,
+      humanTranslationUrl: humanTranslationUrl,
       source: 'ai',
       sourceLabel: client.config.label,
+    );
+  }
+
+  /// Build a translation from a Genius human translation alone. Lines are
+  /// aligned only when the content-line counts match exactly; otherwise the
+  /// text is kept as a block for the Meaning view.
+  static SongTranslation fromHumanTranslation({
+    required String songId,
+    required String lyrics,
+    required String human,
+    String? url,
+  }) {
+    final prepared = PreparedLyrics.from(lyrics);
+    final humanLines = PreparedLyrics.from(human)
+        .lines
+        .where((l) => l.uniqueIndex != null)
+        .map((l) => l.text.trim())
+        .toList();
+    final contentCount =
+        prepared.lines.where((l) => l.uniqueIndex != null).length;
+    final aligned = humanLines.length == contentCount;
+
+    var k = 0;
+    return SongTranslation(
+      songId: songId,
+      lines: [
+        for (final p in prepared.lines)
+          LineTranslation(
+            original: p.text,
+            isHeader: p.isHeader,
+            meaning: aligned && p.uniqueIndex != null ? humanLines[k++] : null,
+          ),
+      ],
+      humanTranslation: human,
+      humanTranslationUrl: url,
+      source: 'genius',
+      sourceLabel: 'Genius English Translations',
     );
   }
 
@@ -241,8 +312,17 @@ Respond with a single JSON object and nothing else.''';
     String artist,
     Map<int, String> lines, {
     bool isContinuation = false,
+    String? reference,
   }) {
     final numbered = lines.entries.map((e) => '${e.key}: ${e.value}').join('\n');
+    final ref = reference == null || reference.trim().isEmpty
+        ? ''
+        : '''
+
+A human English translation by Genius contributors is below. Treat it as the most reliable guide to meaning. It may not match the numbered lines one-to-one: align it to them, and improve it only where it is clearly wrong or incomplete.
+
+Human translation:
+${reference.length > 6000 ? reference.substring(0, 6000) : reference}''';
     return '''
 Song: "$title" by $artist
 ${isContinuation ? 'This is a later part of a long song; translate only these lines.\n' : ''}
@@ -261,7 +341,7 @@ Rules:
 - "glossary": up to 10 notable slang or cultural terms used in the song.
 
 Lines (id: text):
-$numbered''';
+$numbered$ref''';
   }
 
   static String? _str(Object? v) {

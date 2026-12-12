@@ -53,8 +53,11 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
         ),
       );
     } else if (state.value != null) {
+      // Unaligned human translations read better as a block.
       ref.read(translationViewModeProvider.notifier).state =
-          TranslationViewMode.lineByLine;
+          state.value!.hasLineMeanings
+              ? TranslationViewMode.lineByLine
+              : TranslationViewMode.meaning;
     }
   }
 
@@ -119,7 +122,7 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
               color: Theme.of(context).cardColor,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 4,
                   offset: const Offset(0, 2),
                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_lyrics_app/models/song_translation.dart';
 import 'package:flutter_lyrics_app/services/llm/llm_client.dart';
 import 'package:flutter_lyrics_app/services/song_meaning_service.dart';
 
@@ -6,6 +7,7 @@ import 'package:flutter_lyrics_app/services/song_meaning_service.dart';
 class _FakeClient extends LlmClient {
   final double answerFraction;
   int calls = 0;
+  String? lastUser;
 
   _FakeClient({this.answerFraction = 1.0})
       : super(const LlmConfig(baseUrl: 'http://localhost', model: 'fake'));
@@ -17,6 +19,7 @@ class _FakeClient extends LlmClient {
     double temperature = 0.2,
   }) async {
     calls++;
+    lastUser = user;
     final ids = RegExp(r'^(\d+): ', multiLine: true)
         .allMatches(user)
         .map((m) => int.parse(m.group(1)!))
@@ -140,6 +143,61 @@ void main() {
       })!;
       expect(c.apiKey, isNull);
       expect(c.model, 'gemma3:12b');
+    });
+  });
+
+  group('human translations', () {
+    const human = '''
+[Chorus]
+Meaning alpha
+Meaning beta
+
+[Verse 1]
+Meaning gamma
+Meaning alpha
+''';
+
+    test('aligns line by line when counts match', () {
+      final t = SongMeaningService.fromHumanTranslation(
+          songId: 's', lyrics: _lyrics, human: human, url: 'u');
+      expect(t.source, 'genius');
+      expect(t.isRough, isFalse);
+      expect(t.hasLineMeanings, isTrue);
+      expect(t.lines.firstWhere((l) => l.original == 'Line gamma').meaning,
+          'Meaning gamma');
+      expect(t.humanTranslationUrl, 'u');
+    });
+
+    test('keeps as block when counts differ', () {
+      final t = SongMeaningService.fromHumanTranslation(
+          songId: 's', lyrics: _lyrics, human: 'Only one line');
+      expect(t.hasLineMeanings, isFalse);
+      expect(t.hasHumanTranslation, isTrue);
+    });
+
+    test('is passed to the model as a reference and kept on result', () async {
+      final client = _FakeClient();
+      final t = await SongMeaningService.translateWithLlm(
+        client,
+        songId: 's',
+        title: 'T',
+        artist: 'A',
+        lyrics: _lyrics,
+        humanTranslation: human,
+      );
+      expect(client.lastUser, contains('Human translation:'));
+      expect(client.lastUser, contains('Meaning gamma'));
+      expect(t.hasHumanTranslation, isTrue);
+      expect(t.source, 'ai');
+    });
+
+    test('survives JSON round-trip', () {
+      final t = SongMeaningService.fromHumanTranslation(
+          songId: 's', lyrics: _lyrics, human: human, url: 'u');
+      final back = SongTranslation.fromJson(t.toJson());
+      expect(back.humanTranslation, human);
+      expect(back.humanTranslationUrl, 'u');
+      expect(back.lines.length, t.lines.length);
     });
   });
 

@@ -24,7 +24,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _performSearch() {
     final query = _searchController.text.trim();
     if (query.isNotEmpty) {
-      ref.read(songSearchProvider.notifier).searchSongs(query);
+      // Perform immediate search when button pressed
+      ref.read(songSearchProvider.notifier).searchSongs(query, immediate: true);
     }
   }
 

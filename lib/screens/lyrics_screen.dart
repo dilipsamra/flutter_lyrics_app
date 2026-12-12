@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
 import '../providers/lyrics_provider.dart';
 import '../providers/translation_provider.dart';
@@ -24,14 +25,37 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
   @override
   void initState() {
     super.initState();
-    // Fetch lyrics when screen loads
+    // Clear previous state and fetch new lyrics when screen loads
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Clear any previous lyrics and translations
+      ref.read(currentLyricsProvider.notifier).clearLyrics();
+      ref.read(songMeaningProvider.notifier).clear();
+      // Reset view mode to original
+      ref.read(translationViewModeProvider.notifier).state = TranslationViewMode.original;
+      // Fetch new lyrics
       ref.read(currentLyricsProvider.notifier).fetchLyrics(widget.song);
     });
   }
 
-  void _translateLyrics(String lyrics) {
-    ref.read(currentTranslationProvider.notifier).translatePunjabiLyrics(lyrics);
+  Future<void> _translateLyrics(String lyrics, {bool force = false}) async {
+    await ref
+        .read(songMeaningProvider.notifier)
+        .translate(widget.song, lyrics, forceRefresh: force);
+    if (!mounted) return;
+
+    final state = ref.read(songMeaningProvider);
+    if (state.hasError) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Translation failed: ${state.error}'),
+          duration: const Duration(seconds: 5),
+          backgroundColor: Colors.red[700],
+        ),
+      );
+    } else if (state.value != null) {
+      ref.read(translationViewModeProvider.notifier).state =
+          TranslationViewMode.lineByLine;
+    }
   }
 
   void _copyToClipboard(String text) {
@@ -44,58 +68,47 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
     );
   }
 
+  Future<void> _openInSpotify() async {
+    final uri = Uri.parse(widget.song.spotifyUri);
+    final webUrl = Uri.parse(widget.song.spotifyUrl);
+    
+    // Try to open in Spotify app first
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (await canLaunchUrl(webUrl)) {
+      // Fallback to web player
+      await launchUrl(webUrl, mode: LaunchMode.externalApplication);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open Spotify. Please install the Spotify app.'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final lyricsState = ref.watch(currentLyricsProvider);
-    final translationState = ref.watch(currentTranslationProvider);
+    final translationState = ref.watch(songMeaningProvider);
     final viewMode = ref.watch(translationViewModeProvider);
+    final meaning = ref.read(songMeaningProvider.notifier);
+
+    // When lyrics arrive, show any saved translation straight away.
+    ref.listen(currentLyricsProvider, (prev, next) {
+      final lyrics = next.valueOrNull;
+      if (lyrics != null && prev?.valueOrNull != lyrics) {
+        meaning.loadCached(widget.song, lyrics.lyrics);
+      }
+    });
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lyrics'),
         elevation: 2,
-        actions: [
-          // View mode toggle
-          PopupMenuButton<TranslationViewMode>(
-            icon: const Icon(Icons.view_module),
-            tooltip: 'View mode',
-            onSelected: (mode) {
-              ref.read(translationViewModeProvider.notifier).state = mode;
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: TranslationViewMode.original,
-                child: Row(
-                  children: [
-                    Icon(Icons.text_fields),
-                    SizedBox(width: 8),
-                    Text('Original'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: TranslationViewMode.translated,
-                child: Row(
-                  children: [
-                    Icon(Icons.translate),
-                    SizedBox(width: 8),
-                    Text('Translated'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: TranslationViewMode.sideBySide,
-                child: Row(
-                  children: [
-                    Icon(Icons.view_column),
-                    SizedBox(width: 8),
-                    Text('Side by Side'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
       body: Column(
         children: [
@@ -185,6 +198,31 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
             ),
           ),
 
+          // Open in Spotify button
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              border: Border(
+                bottom: BorderSide(
+                  color: Colors.grey[300]!,
+                  width: 1,
+                ),
+              ),
+            ),
+            child: ElevatedButton.icon(
+              onPressed: () => _openInSpotify(),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Open in Spotify'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green[700],
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                minimumSize: const Size(double.infinity, 48),
+              ),
+            ),
+          ),
+
           // Lyrics content
           Expanded(
             child: lyricsState.when(
@@ -193,13 +231,26 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                   return const Center(child: Text('No lyrics available'));
                 }
 
+                final detector = ref.read(languageDetectorProvider);
+                final language = detector.combine(
+                  ref.read(songLanguageProvider(widget.song)),
+                  detector.detectFromLyrics(lyrics.lyrics),
+                );
+
                 return LyricsDisplay(
                   lyrics: lyrics,
-                  translation: translationState.value,
+                  language: language,
+                  translation: translationState.valueOrNull,
                   viewMode: viewMode,
+                  onViewModeChanged: (m) =>
+                      ref.read(translationViewModeProvider.notifier).state = m,
                   onTranslate: () => _translateLyrics(lyrics.lyrics),
-                  onCopy: (text) => _copyToClipboard(text),
+                  onRetranslate: () =>
+                      _translateLyrics(lyrics.lyrics, force: true),
+                  onCopy: _copyToClipboard,
                   isTranslating: translationState.isLoading,
+                  aiAvailable: meaning.aiAvailable,
+                  aiModel: meaning.aiModel,
                 );
               },
               loading: () => const Center(
@@ -255,13 +306,5 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
         ],
       ),
     );
-  }
-
-  @override
-  void dispose() {
-    // Clear lyrics and translation when leaving screen
-    ref.read(currentLyricsProvider.notifier).clearLyrics();
-    ref.read(currentTranslationProvider.notifier).clearTranslation();
-    super.dispose();
   }
 }

@@ -1,0 +1,326 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import '../database/translation_database.dart';
+import '../models/song.dart';
+import '../models/song_translation.dart';
+import 'llm/llm_client.dart';
+import 'translation_service.dart';
+
+/// Translates a whole song for *meaning* in one LLM call (with full song
+/// context), caches it per Spotify track, and falls back to offline engines
+/// when no AI provider is configured or the call fails.
+class SongMeaningService {
+  final LlmConfig? Function() _loadConfig;
+  final TranslationDatabase? Function() _db;
+  final TranslationService _fallback;
+
+  /// Max unique lines per LLM request; longer songs are chunked.
+  static const chunkSize = 80;
+
+  SongMeaningService({
+    LlmConfig? Function()? loadConfig,
+    TranslationDatabase? Function()? db,
+    TranslationService? fallback,
+  })  : _loadConfig = loadConfig ?? LlmConfig.fromEnv,
+        _db = db ?? (() => TranslationDatabase.shared),
+        _fallback = fallback ?? TranslationService();
+
+  bool get aiAvailable => _loadConfig() != null;
+  String? get aiModel => _loadConfig()?.label;
+
+  // ---------------------------------------------------------------- cache
+
+  Future<SongTranslation?> getCached(String songId, String lyrics) async {
+    try {
+      final row = await _db()?.getSongTranslation(songId);
+      if (row == null || row.lyricsHash != lyricsHash(lyrics)) return null;
+      return SongTranslation.fromJson(
+        jsonDecode(row.payload) as Map<String, dynamic>,
+      ).copyWith(fromCache: true);
+    } catch (e) {
+      debugPrint('Song translation cache read failed: $e');
+      return null;
+    }
+  }
+
+  Future<void> _save(SongTranslation t, String lyrics) async {
+    try {
+      await _db()?.saveSongTranslation(SongTranslationsCompanion.insert(
+        songId: t.songId,
+        payload: jsonEncode(t.toJson()),
+        source: t.source,
+        lyricsHash: lyricsHash(lyrics),
+      ));
+    } catch (e) {
+      debugPrint('Song translation cache write failed: $e');
+    }
+  }
+
+  // ------------------------------------------------------------ translate
+
+  Future<SongTranslation> translate(
+    Song song,
+    String lyrics, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final cached = await getCached(song.id, lyrics);
+      if (cached != null) return cached;
+    }
+
+    final config = _loadConfig();
+    String? aiError;
+    if (config != null) {
+      try {
+        final result = await translateWithLlm(
+          LlmClient(config),
+          songId: song.id,
+          title: song.name,
+          artist: song.artist,
+          lyrics: lyrics,
+        );
+        await _save(result, lyrics);
+        return result;
+      } on LlmException catch (e) {
+        aiError = e.message;
+      } catch (e) {
+        aiError = 'AI translation failed: $e';
+      }
+    }
+
+    // Fallbacks are not cached: they're low quality and we want the AI
+    // version next time it's available.
+    final fallback = await _offlineTranslate(song.id, lyrics);
+    return fallback.copyWith(
+      warning: aiError ??
+          'Rough word-by-word translation. Add a free LLM_API_KEY to .env '
+              'for full meaning (see README).',
+    );
+  }
+
+  /// Pure LLM path; public for testing with a fake client.
+  static Future<SongTranslation> translateWithLlm(
+    LlmClient client, {
+    required String songId,
+    required String title,
+    required String artist,
+    required String lyrics,
+  }) async {
+    final prepared = PreparedLyrics.from(lyrics);
+    if (prepared.unique.isEmpty) {
+      throw LlmException('No lyrics to translate');
+    }
+
+    final results = <int, Map<String, dynamic>>{};
+    String? summary;
+    final themes = <String>[];
+    final glossary = <String, SlangTerm>{};
+
+    for (var start = 0; start < prepared.unique.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, prepared.unique.length);
+      final chunk = <int, String>{
+        for (var i = start; i < end; i++) i + 1: prepared.unique[i],
+      };
+      final json = await client.chatJson(
+        system: _systemPrompt,
+        user: _userPrompt(title, artist, chunk, isContinuation: start > 0),
+      );
+
+      summary ??= _str(json['summary']);
+      for (final t in (json['themes'] as List? ?? const [])) {
+        final s = _str(t);
+        if (s != null && !themes.contains(s)) themes.add(s);
+      }
+      for (final g in (json['glossary'] as List? ?? const [])) {
+        if (g is! Map) continue;
+        final term = _str(g['term']);
+        final meaning = _str(g['meaning']);
+        if (term != null && meaning != null) {
+          glossary.putIfAbsent(term.toLowerCase(), () => SlangTerm(term: term, meaning: meaning));
+        }
+      }
+      for (final l in (json['lines'] as List? ?? const [])) {
+        if (l is! Map) continue;
+        final id = l['id'] is int ? l['id'] as int : int.tryParse('${l['id']}');
+        if (id != null && chunk.containsKey(id)) {
+          results[id] = Map<String, dynamic>.from(l);
+        }
+      }
+    }
+
+    final coverage = results.length / prepared.unique.length;
+    if (coverage < 0.7) {
+      throw LlmException(
+          'Model only translated ${(coverage * 100).round()}% of lines');
+    }
+
+    final lines = prepared.lines.map((p) {
+      if (p.uniqueIndex == null) {
+        return LineTranslation(original: p.text, isHeader: p.isHeader);
+      }
+      final r = results[p.uniqueIndex! + 1];
+      return LineTranslation(
+        original: p.text,
+        meaning: _str(r?['meaning']),
+        literal: _str(r?['literal']),
+        note: _str(r?['note']),
+      );
+    }).toList();
+
+    return SongTranslation(
+      songId: songId,
+      summary: summary,
+      themes: themes.take(6).toList(),
+      lines: lines,
+      glossary: glossary.values.take(15).toList(),
+      source: 'ai',
+      sourceLabel: client.config.label,
+    );
+  }
+
+  Future<SongTranslation> _offlineTranslate(String songId, String lyrics) async {
+    final prepared = PreparedLyrics.from(lyrics);
+    final isGurmukhi = RegExp(r'[਀-੿]').hasMatch(lyrics);
+
+    if (isGurmukhi) {
+      // Google handles Gurmukhi well; it does NOT handle romanized Punjabi.
+      final t = await _fallback.translateToEnglish(lyrics, sourceLanguage: 'pa');
+      final out = t.translatedText.split('\n');
+      return SongTranslation(
+        songId: songId,
+        lines: [
+          for (var i = 0; i < prepared.lines.length; i++)
+            LineTranslation(
+              original: prepared.lines[i].text,
+              isHeader: prepared.lines[i].isHeader,
+              meaning: prepared.lines[i].uniqueIndex == null || i >= out.length
+                  ? null
+                  : out[i],
+            ),
+        ],
+        source: 'google',
+        sourceLabel: 'Google Translate',
+        isRough: true,
+      );
+    }
+
+    final results =
+        await _fallback.translatePunjabiLyricsDetailed(prepared.unique);
+    return SongTranslation(
+      songId: songId,
+      lines: prepared.lines.map((p) {
+        if (p.uniqueIndex == null) {
+          return LineTranslation(original: p.text, isHeader: p.isHeader);
+        }
+        final r = results[p.uniqueIndex!];
+        return LineTranslation(
+          original: p.text,
+          meaning: r.naturalTranslation,
+          literal: r.literalTranslation,
+          note: r.culturalNotes,
+        );
+      }).toList(),
+      source: 'offline-glossary',
+      sourceLabel: 'Offline glossary',
+      isRough: true,
+    );
+  }
+
+  // -------------------------------------------------------------- prompts
+
+  static const _systemPrompt = '''
+You translate Punjabi song lyrics into English for listeners who don't speak Punjabi.
+Lyrics may be romanized Punjabi, Gurmukhi script, or mixed with English, Hindi or Urdu.
+Translate the MEANING: convey intent, idiom, attitude and emotion in natural English, not word-for-word.
+Explain slang and cultural references (e.g. jatt, gabru, yaar, pind, Sikh and Punjabi traditions, places, brands, weapons, cars) when they matter.
+Never invent lyrics or meaning that isn't there. If a line is ambiguous, pick the most likely reading.
+Respond with a single JSON object and nothing else.''';
+
+  static String _userPrompt(
+    String title,
+    String artist,
+    Map<int, String> lines, {
+    bool isContinuation = false,
+  }) {
+    final numbered = lines.entries.map((e) => '${e.key}: ${e.value}').join('\n');
+    return '''
+Song: "$title" by $artist
+${isContinuation ? 'This is a later part of a long song; translate only these lines.\n' : ''}
+Return JSON in exactly this shape:
+{
+  "summary": "2-3 sentences: what the song is about, who is speaking to whom, and the mood",
+  "themes": ["short theme", "..."],
+  "lines": [{"id": 1, "meaning": "natural English meaning", "literal": "closer word-for-word rendering", "note": ""}],
+  "glossary": [{"term": "romanized term", "meaning": "short explanation"}]
+}
+
+Rules:
+- Exactly one "lines" entry for every id below, using the same ids.
+- If a line is already English, copy it as "meaning" and leave "literal" empty.
+- "note": empty string unless the line has slang, a metaphor or a cultural reference worth explaining.
+- "glossary": up to 10 notable slang or cultural terms used in the song.
+
+Lines (id: text):
+$numbered''';
+  }
+
+  static String? _str(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  /// Stable FNV-1a hash (String.hashCode is not stable across runs).
+  static String lyricsHash(String lyrics) {
+    var h = 0x811c9dc5;
+    for (final c in utf8.encode(lyrics.trim())) {
+      h ^= c;
+      h = (h * 0x01000193) & 0xffffffff;
+    }
+    return h.toRadixString(16).padLeft(8, '0');
+  }
+}
+
+/// Lyrics split into lines, with headers/blanks marked and repeated lines
+/// (choruses) de-duplicated so each unique line is translated once.
+class PreparedLyrics {
+  final List<PreparedLine> lines;
+  final List<String> unique;
+
+  PreparedLyrics._(this.lines, this.unique);
+
+  static final _header = RegExp(r'^\s*\[.*\]\s*$');
+
+  factory PreparedLyrics.from(String lyrics) {
+    final unique = <String>[];
+    final index = <String, int>{};
+    final lines = <PreparedLine>[];
+    for (final raw in lyrics.split('\n')) {
+      final text = raw.trimRight();
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) {
+        lines.add(PreparedLine(text, null, false));
+      } else if (_header.hasMatch(trimmed)) {
+        lines.add(PreparedLine(text, null, true));
+      } else {
+        final key = trimmed.toLowerCase();
+        final i = index.putIfAbsent(key, () {
+          unique.add(trimmed);
+          return unique.length - 1;
+        });
+        lines.add(PreparedLine(text, i, false));
+      }
+    }
+    return PreparedLyrics._(lines, unique);
+  }
+}
+
+class PreparedLine {
+  final String text;
+
+  /// Index into [PreparedLyrics.unique]; null for blank/header lines.
+  final int? uniqueIndex;
+  final bool isHeader;
+
+  PreparedLine(this.text, this.uniqueIndex, this.isHeader);
+}

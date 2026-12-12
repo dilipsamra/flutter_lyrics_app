@@ -1,68 +1,81 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../models/translation.dart';
+import '../models/song.dart';
+import '../models/song_translation.dart';
+import '../services/language_detector.dart';
+import '../services/song_meaning_service.dart';
 import '../services/translation_service.dart';
 
-/// Provider for TranslationService instance
+/// Provider for TranslationService instance (offline engine + Google)
 final translationServiceProvider = Provider<TranslationService>((ref) {
   return TranslationService();
 });
 
-/// Provider for managing current translation state
-final currentTranslationProvider = StateNotifierProvider<CurrentTranslationNotifier, AsyncValue<Translation?>>((ref) {
-  return CurrentTranslationNotifier(ref.read(translationServiceProvider));
+final songMeaningServiceProvider = Provider<SongMeaningService>((ref) {
+  return SongMeaningService(fallback: ref.read(translationServiceProvider));
 });
 
-/// Notifier for managing current translation state
-class CurrentTranslationNotifier extends StateNotifier<AsyncValue<Translation?>> {
-  final TranslationService _translationService;
-  
-  CurrentTranslationNotifier(this._translationService) : super(const AsyncValue.data(null));
+final languageDetectorProvider = Provider<LanguageDetector>((ref) {
+  return const LanguageDetector();
+});
 
-  /// Translate text to English
-  Future<void> translateToEnglish(String text, {String? sourceLanguage}) async {
-    if (text.trim().isEmpty) {
-      state = const AsyncValue.data(null);
-      return;
-    }
+/// Metadata-only language guess, used to badge search results.
+final songLanguageProvider = Provider.family<LanguageGuess, Song>((ref, song) {
+  return ref.watch(languageDetectorProvider).detectFromSong(song);
+});
 
-    state = const AsyncValue.loading();
-    
-    try {
-      final translation = await _translationService.translateToEnglish(
-        text,
-        sourceLanguage: sourceLanguage,
-      );
-      state = AsyncValue.data(translation);
-    } catch (e, stack) {
-      state = AsyncValue.error(e, stack);
-    }
-  }
+/// Translation state for the song currently open in the lyrics screen.
+final songMeaningProvider =
+    StateNotifierProvider<SongMeaningNotifier, AsyncValue<SongTranslation?>>(
+        (ref) {
+  return SongMeaningNotifier(ref.read(songMeaningServiceProvider));
+});
 
-  /// Translate Punjabi lyrics to English
-  Future<void> translatePunjabiLyrics(String lyrics) async {
-    if (lyrics.trim().isEmpty) {
-      state = const AsyncValue.data(null);
-      return;
-    }
+class SongMeaningNotifier extends StateNotifier<AsyncValue<SongTranslation?>> {
+  final SongMeaningService _service;
 
-    state = const AsyncValue.loading();
-    
-    try {
-      final translation = await _translationService.translatePunjabiToEnglish(lyrics);
-      state = AsyncValue.data(translation);
-    } catch (e, stack) {
-      state = AsyncValue.error(e, stack);
+  /// Song the in-flight request belongs to; stale results are dropped when
+  /// the user moves to another song mid-translation.
+  String? _activeSongId;
+
+  SongMeaningNotifier(this._service) : super(const AsyncValue.data(null));
+
+  bool get aiAvailable => _service.aiAvailable;
+  String? get aiModel => _service.aiModel;
+
+  /// Show a previously saved translation immediately (free, no network).
+  Future<void> loadCached(Song song, String lyrics) async {
+    _activeSongId = song.id;
+    final cached = await _service.getCached(song.id, lyrics);
+    if (_activeSongId == song.id && cached != null && mounted) {
+      state = AsyncValue.data(cached);
     }
   }
 
-  /// Clear current translation
-  void clearTranslation() {
+  Future<void> translate(Song song, String lyrics,
+      {bool forceRefresh = false}) async {
+    if (lyrics.trim().isEmpty) return;
+    _activeSongId = song.id;
+    state = const AsyncValue.loading();
+    try {
+      final result =
+          await _service.translate(song, lyrics, forceRefresh: forceRefresh);
+      if (_activeSongId == song.id && mounted) {
+        state = AsyncValue.data(result);
+      }
+    } catch (e, st) {
+      if (_activeSongId == song.id && mounted) {
+        state = AsyncValue.error(e, st);
+      }
+    }
+  }
+
+  void clear() {
+    _activeSongId = null;
     state = const AsyncValue.data(null);
   }
 }
 
-/// Provider for translation view mode (original, translated, side-by-side)
-enum TranslationViewMode { original, translated, sideBySide }
+enum TranslationViewMode { original, lineByLine, meaning }
 
 final translationViewModeProvider = StateProvider<TranslationViewMode>((ref) {
   return TranslationViewMode.original;

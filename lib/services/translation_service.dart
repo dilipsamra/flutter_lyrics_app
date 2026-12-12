@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/translation.dart';
@@ -91,18 +92,18 @@ class TranslationService {
   /// Translate romanized Punjabi using the offline engine
   Future<Translation> _translateRomanizedPunjabi(String text) async {
     try {
-      print('🔄 Starting Punjabi translation for ${text.split('\n').length} lines...');
+      debugPrint('🔄 Starting Punjabi translation for ${text.split('\n').length} lines...');
       
       // Initialize engine if needed
       if (!_punjabiEngineInitialized) {
-        print('📦 Initializing Punjabi engine...');
+        debugPrint('📦 Initializing Punjabi engine...');
         await initializePunjabiEngine();
-        print('✅ Engine initialized');
+        debugPrint('✅ Engine initialized');
       }
 
       // Split text into lines for line-by-line translation
       final lines = text.split('\n');
-      print('📝 Translating ${lines.length} lines...');
+      debugPrint('📝 Translating ${lines.length} lines...');
       final results = await _punjabiEngine.translateLines(lines);
 
       // Combine results into a single translation
@@ -111,12 +112,7 @@ class TranslationService {
 
       // Determine the most common source from results to show in UI
       String detailedSource = _getMostCommonSource(results);
-      print('✅ Translation complete! Source: $detailedSource');
-      print('📊 Sample translation (first 3 lines):');
-      for (int i = 0; i < 3 && i < lines.length; i++) {
-        print('  Original: ${lines[i]}');
-        print('  Translated: ${translatedLines[i]}');
-      }
+      debugPrint('✅ Translation complete! Source: $detailedSource');
 
       // Return as Translation object for compatibility
       return Translation(
@@ -127,8 +123,8 @@ class TranslationService {
         detailedSource: detailedSource, // Pass through detailed source!
       );
     } catch (e, stackTrace) {
-      print('❌ Translation error: $e');
-      print('Stack trace: $stackTrace');
+      debugPrint('❌ Translation error: $e');
+      debugPrint('Stack trace: $stackTrace');
       // Google Translate's 'pa' expects Gurmukhi; it returns romanized text
       // mostly untranslated, so don't pretend that's a fallback.
       rethrow;

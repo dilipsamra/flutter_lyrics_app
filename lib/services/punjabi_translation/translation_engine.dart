@@ -69,7 +69,9 @@ class PunjabiTranslationEngine {
     final normalizedLine = _normalizer.normalizeLine(line);
 
     // Step 2: Try phrase rules
-    final phraseResult = _phraseRules.tryMatch(normalizedLine);
+    // Phrase rules see the normalized line; report the caller's text.
+    final phraseResult =
+        _phraseRules.tryMatch(normalizedLine)?.copyWith(originalText: line);
     if (phraseResult != null) {
       await _cacheService.saveTranslation(phraseResult, apiCost: 0.0);
       return phraseResult;
@@ -194,7 +196,7 @@ class PunjabiTranslationEngine {
       // GPT not enabled, return glossary result with note
       return glossaryResult.copyWith(
         source: 'glossary-incomplete',
-        culturalNotes: (glossaryResult.culturalNotes ?? '') + '\nNote: GPT fallback not enabled',
+        culturalNotes: '${glossaryResult.culturalNotes ?? ''}\nNote: GPT fallback not enabled',
       );
     }
 
@@ -205,7 +207,7 @@ class PunjabiTranslationEngine {
       // If GPT fails, return glossary result with error note
       return glossaryResult.copyWith(
         source: 'glossary-with-gpt-error',
-        culturalNotes: (glossaryResult.culturalNotes ?? '') + '\nNote: GPT fallback failed: $e',
+        culturalNotes: '${glossaryResult.culturalNotes ?? ''}\nNote: GPT fallback failed: $e',
       );
     }
   }

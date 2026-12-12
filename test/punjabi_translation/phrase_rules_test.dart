@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_lyrics_app/services/punjabi_translation/phrase_rules.dart';
-import 'package:flutter_lyrics_app/models/translation_result.dart';
 
 void main() {
   late PhraseRules phraseRules;

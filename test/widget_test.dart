@@ -3,6 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_lyrics_app/main.dart';
+import 'package:flutter_lyrics_app/models/song.dart';
+import 'package:flutter_lyrics_app/providers/song_provider.dart';
+import 'package:flutter_lyrics_app/screens/home_screen.dart';
+import 'package:flutter_lyrics_app/screens/library_screen.dart';
+import 'package:flutter_lyrics_app/services/song_meaning_service.dart';
+import 'package:flutter_lyrics_app/services/spotify_service.dart';
 import 'package:flutter_lyrics_app/models/lyrics.dart';
 import 'package:flutter_lyrics_app/models/song_translation.dart';
 import 'package:flutter_lyrics_app/providers/translation_provider.dart';
@@ -42,6 +48,8 @@ Widget _display({
   LanguageGuess language = _punjabi,
   TranslationViewMode mode = TranslationViewMode.original,
   VoidCallback? onTranslate,
+  bool showRomanized = false,
+  AsyncValue<String>? romanized,
 }) =>
     MaterialApp(
       home: Scaffold(
@@ -56,6 +64,10 @@ Widget _display({
           onCopy: (_) {},
           aiAvailable: true,
           aiModel: 'test-model',
+          canRomanize: true,
+          showRomanized: showRomanized,
+          onToggleRomanized: (_) {},
+          romanized: romanized,
         ),
       ),
     );
@@ -101,4 +113,100 @@ void main() {
     expect(find.text('Nostalgia'), findsOneWidget);
     expect(find.textContaining('AI (test-model)'), findsOneWidget);
   });
+
+  testWidgets('romanized toggle swaps Original text', (tester) async {
+    const rom = '[Chorus]\nRoman line one\nRoman line two';
+    await tester.pumpWidget(_display(
+        showRomanized: true, romanized: const AsyncValue.data(rom)));
+    expect(find.text('Romanized'), findsOneWidget);
+    expect(find.textContaining('Roman line one'), findsOneWidget);
+    expect(find.textContaining('Pind diyan galiyan'), findsNothing);
+  });
+
+  testWidgets('romanized lines appear under originals when aligned',
+      (tester) async {
+    const rom = '[Chorus]\nRoman line one\nRoman line two';
+    await tester.pumpWidget(_display(
+      translation: _translation,
+      mode: TranslationViewMode.lineByLine,
+      showRomanized: true,
+      romanized: const AsyncValue.data(rom),
+    ));
+    expect(find.text('Pind diyan galiyan'), findsOneWidget);
+    expect(find.text('Roman line one'), findsOneWidget);
+  });
+
+  testWidgets('library lists saved translations', (tester) async {
+    final saved = [
+      SavedSongTranslation(
+        song: _songs.first,
+        translation: _translation,
+        savedAt: DateTime(2026),
+      ),
+    ];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        savedTranslationsProvider.overrideWith((ref) async => saved),
+      ],
+      child: const MaterialApp(home: LibraryScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Kudi Pind Di'), findsOneWidget);
+    expect(find.text('The singer misses someone from his village.'),
+        findsOneWidget);
+  });
+
+  testWidgets('library empty state', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [savedTranslationsProvider.overrideWith((ref) async => [])],
+      child: const MaterialApp(home: LibraryScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('No saved translations yet'), findsOneWidget);
+  });
+
+  testWidgets('Punjabi-only filter hides other results', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        songSearchProvider.overrideWith((ref) => _FixedResults(_songs)),
+      ],
+      child: const MaterialApp(home: HomeScreen()),
+    ));
+    await tester.pump();
+    expect(find.text('Kudi Pind Di'), findsOneWidget);
+    expect(find.text('Blue Morning'), findsOneWidget);
+    expect(find.text('Punjabi only (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Punjabi only (1)'));
+    await tester.pump();
+    expect(find.text('Kudi Pind Di'), findsOneWidget);
+    expect(find.text('Blue Morning'), findsNothing);
+  });
 }
+
+final _songs = [
+  Song(
+    id: 'p1',
+    name: 'Kudi Pind Di',
+    artist: 'Diljit Dosanjh',
+    album: 'Test',
+    durationMs: 1000,
+    spotifyUrl: 'https://open.spotify.com/track/p1',
+  ),
+  Song(
+    id: 'e1',
+    name: 'Blue Morning',
+    artist: 'The Examples',
+    album: 'Test',
+    durationMs: 1000,
+    spotifyUrl: 'https://open.spotify.com/track/e1',
+  ),
+];
+
+/// Search notifier preloaded with fixed results.
+class _FixedResults extends SongSearchNotifier {
+  _FixedResults(List<Song> songs) : super(SpotifyService()) {
+    state = AsyncValue.data(songs);
+  }
+}
+

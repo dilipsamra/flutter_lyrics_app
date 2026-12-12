@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/lyrics.dart';
 import '../models/song_translation.dart';
 import '../providers/translation_provider.dart';
@@ -18,6 +19,12 @@ class LyricsDisplay extends StatelessWidget {
   final bool aiAvailable;
   final String? aiModel;
 
+  /// Romanized version of Gurmukhi lyrics (linked on Genius), if any.
+  final bool canRomanize;
+  final bool showRomanized;
+  final ValueChanged<bool>? onToggleRomanized;
+  final AsyncValue<String>? romanized;
+
   const LyricsDisplay({
     super.key,
     required this.lyrics,
@@ -31,7 +38,57 @@ class LyricsDisplay extends StatelessWidget {
     this.isTranslating = false,
     this.aiAvailable = false,
     this.aiModel,
+    this.canRomanize = false,
+    this.showRomanized = false,
+    this.onToggleRomanized,
+    this.romanized,
   });
+
+  /// Romanized text, only when toggled on and loaded.
+  String? get _romanizedText =>
+      showRomanized ? romanized?.valueOrNull : null;
+
+  /// Romanized lines aligned to the original's content lines, or null if
+  /// the line counts differ.
+  List<String>? _alignedRomanized(List<LineTranslation> lines) {
+    final text = _romanizedText;
+    if (text == null) return null;
+    bool isContent(String l) =>
+        l.trim().isNotEmpty && !RegExp(r'^\s*\[.*\]\s*$').hasMatch(l);
+    final rom = text.split('\n').where(isContent).toList();
+    final count =
+        lines.where((l) => !l.isHeader && !l.isBlank).length;
+    return rom.length == count ? rom : null;
+  }
+
+  Widget _romanizeToggle(BuildContext context) {
+    if (!canRomanize) return const SizedBox.shrink();
+    final r = showRomanized ? romanized : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          FilterChip(
+            avatar: const Icon(Icons.abc, size: 18),
+            label: const Text('Romanized'),
+            selected: showRomanized,
+            onSelected: onToggleRomanized,
+          ),
+          const SizedBox(width: 12),
+          if (r != null && r.isLoading)
+            const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+          if (r != null && r.hasError)
+            Expanded(
+              child: Text('Couldn\'t load romanized lyrics',
+                  style: TextStyle(fontSize: 12, color: Colors.red[700])),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +252,8 @@ class LyricsDisplay extends StatelessWidget {
                       value: 'copy-orig', child: Text('Copy original')),
                   if (aiAvailable)
                     const PopupMenuItem(
-                        value: 'redo', child: Text('Re-translate with AI')),
+                        value: 'redo',
+                        child: Text('Re-translate (higher quality, slower)')),
                 ],
               ),
             ],
@@ -238,8 +296,9 @@ class LyricsDisplay extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _romanizeToggle(context),
           SelectableText(
-            lyrics.lyrics,
+            _romanizedText ?? lyrics.lyrics,
             style: const TextStyle(fontSize: 16, height: 1.8),
           ),
           const SizedBox(height: 24),
@@ -283,10 +342,38 @@ class LyricsDisplay extends StatelessWidget {
         ),
       );
     }
+    final rom = _alignedRomanized(t.lines);
+    // Map each content line index -> romanized line.
+    final romFor = <int, String>{};
+    if (rom != null) {
+      var k = 0;
+      for (var i = 0; i < t.lines.length; i++) {
+        if (!t.lines[i].isHeader && !t.lines[i].isBlank) romFor[i] = rom[k++];
+      }
+    }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: t.lines.length + 1,
+      itemCount: t.lines.length + 2,
       itemBuilder: (context, i) {
+        if (i == 0) {
+          final misaligned =
+              showRomanized && _romanizedText != null && rom == null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _romanizeToggle(context),
+              if (misaligned)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Romanized lyrics don\'t line up here; see Original.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  ),
+                ),
+            ],
+          );
+        }
+        i -= 1;
         if (i == t.lines.length) {
           return Padding(
             padding: const EdgeInsets.only(top: 16),
@@ -307,7 +394,7 @@ class LyricsDisplay extends StatelessWidget {
             ),
           );
         }
-        return _LineTile(line: line);
+        return _LineTile(line: line, romanized: romFor[i]);
       },
     );
   }
@@ -336,7 +423,7 @@ class LyricsDisplay extends StatelessWidget {
               child: Text(
                 'A song summary needs the AI translator. Add a free '
                 'LLM_API_KEY to .env (see README), then choose '
-                '"Re-translate with AI".',
+                '"Re-translate (higher quality)".',
                 style: TextStyle(color: Colors.grey[700]),
               ),
             ),
@@ -474,7 +561,8 @@ class _Banner extends StatelessWidget {
 /// literal rendering and cultural note.
 class _LineTile extends StatefulWidget {
   final LineTranslation line;
-  const _LineTile({required this.line});
+  final String? romanized;
+  const _LineTile({required this.line, this.romanized});
 
   @override
   State<_LineTile> createState() => _LineTileState();
@@ -497,6 +585,12 @@ class _LineTileState extends State<_LineTile> {
           children: [
             Text(l.original.trim(),
                 style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+            if (widget.romanized != null)
+              Text(widget.romanized!.trim(),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontStyle: FontStyle.italic,
+                      color: Colors.grey[600])),
             const SizedBox(height: 2),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,

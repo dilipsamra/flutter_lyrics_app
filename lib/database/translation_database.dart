@@ -53,6 +53,8 @@ class SongTranslations extends Table {
   // Hash of the lyrics the translation was made from; if Genius lyrics
   // change, the cached translation is ignored.
   TextColumn get lyricsHash => text()();
+  // JSON-encoded Song, for the saved-translations library (v3+).
+  TextColumn get songJson => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -63,13 +65,16 @@ class SongTranslations extends Table {
 class TranslationDatabase extends _$TranslationDatabase {
   TranslationDatabase() : super(_openConnection());
 
+  /// For tests: e.g. `TranslationDatabase.forTesting(NativeDatabase.memory())`.
+  TranslationDatabase.forTesting(super.executor);
+
   /// Single shared connection; multiple instances on one sqlite file cause
   /// drift warnings and lock contention.
   static TranslationDatabase? _shared;
   static TranslationDatabase get shared => _shared ??= TranslationDatabase();
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -87,6 +92,9 @@ class TranslationDatabase extends _$TranslationDatabase {
                       ])))
                 .go();
           }
+          if (from == 2) {
+            await m.addColumn(songTranslations, songTranslations.songJson);
+          }
         },
       );
 
@@ -99,6 +107,14 @@ class TranslationDatabase extends _$TranslationDatabase {
 
   Future<void> saveSongTranslation(SongTranslationsCompanion entry) {
     return into(songTranslations).insertOnConflictUpdate(entry);
+  }
+
+  /// Saved song translations, newest first (only rows with song metadata).
+  Future<List<SongTranslationRow>> getSavedSongTranslations() {
+    return (select(songTranslations)
+          ..where((t) => t.songJson.isNotNull())
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
   }
 
   Future<int> deleteSongTranslation(String songId) {

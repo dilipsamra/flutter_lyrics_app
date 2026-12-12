@@ -114,7 +114,7 @@ included) until it's added.
 2. The progress banner should say "Working out the meaning with gemma3:12b…".
 3. The footer should read `Translation: AI (gemma3:12b)`.
 
-To compare providers on the same song, use **⋮ → Re-translate with AI** after changing
+To compare providers on the same song, use **⋮ → Re-translate (higher quality)** after changing
 `.env` and rebuilding.
 
 ## Troubleshooting

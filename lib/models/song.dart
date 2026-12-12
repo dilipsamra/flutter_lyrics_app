@@ -48,6 +48,28 @@ class Song {
     );
   }
   
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'artist': artist,
+        'album': album,
+        'albumArtUrl': albumArtUrl,
+        'durationMs': durationMs,
+        'previewUrl': previewUrl,
+        'spotifyUrl': spotifyUrl,
+      };
+
+  factory Song.fromJson(Map<String, dynamic> json) => Song(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        artist: json['artist'] as String,
+        album: json['album'] as String,
+        albumArtUrl: json['albumArtUrl'] as String?,
+        durationMs: json['durationMs'] as int,
+        previewUrl: json['previewUrl'] as String?,
+        spotifyUrl: json['spotifyUrl'] as String,
+      );
+
   /// Get Spotify app deep link URI
   String get spotifyUri => 'spotify:track:$id';
 

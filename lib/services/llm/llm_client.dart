@@ -21,35 +21,55 @@ class LlmConfig {
   /// Null = don't send (some providers reject unknown params).
   final String? reasoningEffort;
 
+  /// Send `response_format: {type: json_object}` so the provider guarantees
+  /// valid JSON (prompt-only JSON broke on long songs with flash-lite).
+  final bool jsonMode;
+
   const LlmConfig({
     required this.baseUrl,
     required this.model,
     this.apiKey,
     this.reasoningEffort,
+    this.jsonMode = false,
   });
 
   static const defaultBaseUrl =
       'https://generativelanguage.googleapis.com/v1beta/openai/';
-  // Alias that tracks Google's current Flash model; pinned versions get
-  // retired for new keys (2.5-flash already is).
-  static const defaultModel = 'gemini-flash-latest';
+  // Aliases track Google's current models; pinned versions get retired for
+  // new keys (gemini-2.5-flash already is). Live test on a 93-line song:
+  // flash-lite ~7s, flash ~40-75s, similar quality on idiom/slang.
+  static const defaultModel = 'gemini-flash-lite-latest';
+
+  /// Used for "Re-translate (higher quality)".
+  static const defaultQualityModel = 'gemini-flash-latest';
 
   /// Build config from .env. Returns null if no usable provider is configured.
-  static LlmConfig? fromEnv([Map<String, String>? env]) {
+  ///
+  /// [highQuality] picks LLM_QUALITY_MODEL (default: Gemini Flash) for the
+  /// slower, more nuanced re-translation.
+  static LlmConfig? fromEnv([Map<String, String>? env, bool highQuality = false]) {
     final e = env ?? (dotenv.isInitialized ? dotenv.env : const <String, String>{});
     final baseUrl = _nonEmpty(e['LLM_BASE_URL']) ?? defaultBaseUrl;
-    final model = _nonEmpty(e['LLM_MODEL']) ?? defaultModel;
+    final fastModel = _nonEmpty(e['LLM_MODEL']) ?? defaultModel;
+    final model = highQuality
+        ? (_nonEmpty(e['LLM_QUALITY_MODEL']) ??
+            (baseUrl == defaultBaseUrl ? defaultQualityModel : fastModel))
+        : fastModel;
     final apiKey = _nonEmpty(e['LLM_API_KEY']) ?? _nonEmpty(e['GEMINI_API_KEY']);
 
     // Local servers (Ollama, LM Studio) don't need a key; hosted ones do.
     if (apiKey == null && !_isLocal(baseUrl)) return null;
+    final isGemini = baseUrl.contains('generativelanguage.googleapis.com');
+    // Lite models reject reasoning_effort=none; they don't think by default.
     final effort = _nonEmpty(e['LLM_REASONING_EFFORT']) ??
-        (baseUrl.contains('generativelanguage.googleapis.com') ? 'none' : null);
+        (isGemini && !model.contains('lite') ? 'none' : null);
+    final jsonEnv = _nonEmpty(e['LLM_JSON_MODE'])?.toLowerCase();
     return LlmConfig(
       baseUrl: baseUrl,
       model: model,
       apiKey: apiKey,
       reasoningEffort: effort == 'off' ? null : effort,
+      jsonMode: jsonEnv == null ? isGemini : jsonEnv == 'true',
     );
   }
 
@@ -92,8 +112,11 @@ class LlmClient {
   final LlmConfig config;
   final Dio _dio;
 
-  LlmClient(this.config, {Dio? dio})
-      : _dio = dio ??
+  LlmClient(
+    this.config, {
+    Dio? dio,
+    this.retryDelays = const [Duration(seconds: 2), Duration(seconds: 6)],
+  }) : _dio = dio ??
             Dio(BaseOptions(
               baseUrl: config.baseUrl.endsWith('/')
                   ? config.baseUrl
@@ -103,12 +126,29 @@ class LlmClient {
               receiveTimeout: const Duration(seconds: 180),
             ));
 
-  /// Send a chat request and parse the reply as a JSON object.
+  /// Retry delays for transient errors (503 overloaded, 429 rate limit).
+  final List<Duration> retryDelays;
+
+  /// Send a chat request and parse the reply as a JSON object, retrying
+  /// transient provider errors.
   Future<Map<String, dynamic>> chatJson({
     required String system,
     required String user,
     double temperature = 0.2,
   }) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await _chatJsonOnce(system, user, temperature);
+      } on LlmException catch (e) {
+        final transient = e.statusCode == 503 || e.statusCode == 429;
+        if (!transient || attempt >= retryDelays.length) rethrow;
+        await Future<void>.delayed(retryDelays[attempt]);
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _chatJsonOnce(
+      String system, String user, double temperature) async {
     final Response response;
     try {
       response = await _dio.post(
@@ -122,6 +162,7 @@ class LlmClient {
           'temperature': temperature,
           if (config.reasoningEffort != null)
             'reasoning_effort': config.reasoningEffort,
+          if (config.jsonMode) 'response_format': {'type': 'json_object'},
           'messages': [
             {'role': 'system', 'content': system},
             {'role': 'user', 'content': user},
@@ -134,6 +175,7 @@ class LlmClient {
       final msg = switch (code) {
         401 || 403 => 'API key rejected by ${config.baseUrl}',
         429 => 'Free-tier rate limit hit. Try again in a minute.',
+        503 => 'The AI service is overloaded right now. Try again shortly.',
         404 => 'Model "${config.model}" not available'
             '${detail != null ? ': $detail' : ''}. Set LLM_MODEL in .env.',
         _ => detail ?? e.message ?? 'Network error',

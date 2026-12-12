@@ -140,6 +140,9 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
    - **Saved translations** (bookmark icon on the search screen): every song you've
      translated, readable offline; swipe left to delete
    - **Punjabi only** chip filters search results to songs detected as Punjabi
+   - **Lyrics fallbacks:** Genius → [LRCLIB](https://lrclib.net) (free, no key) → your saved copy
+     (so saved songs open offline). If nothing has the song, tap **Paste lyrics** (also available
+     any time from the ✎ icon if the match is wrong) and translate those instead
 
 5. **Copy & Share**
    - Use the copy icon to copy lyrics or translations

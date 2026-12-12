@@ -41,10 +41,15 @@ class SongMeaningService {
 
   // ---------------------------------------------------------------- cache
 
-  Future<SongTranslation?> getCached(String songId, String lyrics) async {
+  /// Saved translation for [songId] if it was made from these [lyrics].
+  /// [anyLyrics] skips the check (used when the lyrics themselves were
+  /// rebuilt from the saved translation).
+  Future<SongTranslation?> getCached(String songId, String lyrics,
+      {bool anyLyrics = false}) async {
     try {
       final row = await _db()?.getSongTranslation(songId);
-      if (row == null || row.lyricsHash != lyricsHash(lyrics)) return null;
+      if (row == null) return null;
+      if (!anyLyrics && row.lyricsHash != lyricsHash(lyrics)) return null;
       return SongTranslation.fromJson(
         jsonDecode(row.payload) as Map<String, dynamic>,
       ).copyWith(fromCache: true);
@@ -52,6 +57,14 @@ class SongMeaningService {
       debugPrint('Song translation cache read failed: $e');
       return null;
     }
+  }
+
+  /// Original lyrics rebuilt from a saved translation, so saved songs open
+  /// offline or when no lyrics source has them (e.g. pasted lyrics).
+  Future<String?> savedLyrics(String songId) async {
+    final cached = await getCached(songId, '', anyLyrics: true);
+    if (cached == null) return null;
+    return cached.lines.map((l) => l.original).join('\n');
   }
 
   @visibleForTesting
@@ -448,9 +461,13 @@ $numbered$ref''';
   }
 
   /// Stable FNV-1a hash (String.hashCode is not stable across runs).
+  /// Trailing whitespace per line is ignored so lyrics rebuilt from saved
+  /// lines hash the same as the originals.
   static String lyricsHash(String lyrics) {
+    final normalized =
+        lyrics.split('\n').map((l) => l.trimRight()).join('\n').trim();
     var h = 0x811c9dc5;
-    for (final c in utf8.encode(lyrics.trim())) {
+    for (final c in utf8.encode(normalized)) {
       h ^= c;
       h = (h * 0x01000193) & 0xffffffff;
     }

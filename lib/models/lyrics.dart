@@ -1,3 +1,14 @@
+/// Where lyrics came from.
+enum LyricsSource {
+  genius('Genius'),
+  lrclib('LRCLIB'),
+  manual('pasted by you'),
+  saved('saved copy');
+
+  final String label;
+  const LyricsSource(this.label);
+}
+
 /// Model representing song lyrics from Genius or other sources
 class Lyrics {
   final String songTitle;
@@ -16,6 +27,8 @@ class Lyrics {
   /// Linked Genius translation pages by language code ('en', 'romanization').
   final Map<String, String> translationUrls;
 
+  final LyricsSource source;
+
   Lyrics({
     required this.songTitle,
     required this.artist,
@@ -25,6 +38,7 @@ class Lyrics {
     this.geniusId,
     this.language,
     this.translationUrls = const {},
+    this.source = LyricsSource.genius,
   });
 
   /// Create Lyrics from Genius API response

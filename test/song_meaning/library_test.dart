@@ -80,6 +80,14 @@ void main() {
       expect(await service.getCached('a', 'Line one changed'), isNull);
     });
 
+    test('savedLyrics rebuilds the original lines', () async {
+      await saveVia(_song('a'), '[Chorus]\nLine one  \n\nLine two');
+      final text = await service.savedLyrics('a');
+      expect(text, '[Chorus]\nLine one\n\nLine two');
+      // And the rebuilt text still hits the cache.
+      expect(await service.getCached('a', text!), isNotNull);
+    });
+
     test('deleteSaved removes the song', () async {
       await saveVia(_song('a'), 'Line one');
       await service.deleteSaved('a');

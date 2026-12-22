@@ -27,6 +27,9 @@ class LyricsDisplay extends StatelessWidget {
   final ValueChanged<bool>? onToggleRomanized;
   final AsyncValue<String>? romanized;
 
+  /// Line being sung right now (Spotify playback + synced lyrics).
+  final int? activeLineIndex;
+
   const LyricsDisplay({
     super.key,
     required this.lyrics,
@@ -44,11 +47,11 @@ class LyricsDisplay extends StatelessWidget {
     this.showRomanized = false,
     this.onToggleRomanized,
     this.romanized,
+    this.activeLineIndex,
   });
 
   /// Romanized text, only when toggled on and loaded.
-  String? get _romanizedText =>
-      showRomanized ? romanized?.valueOrNull : null;
+  String? get _romanizedText => showRomanized ? romanized?.valueOrNull : null;
 
   /// Romanized lines aligned to the original's content lines, or null if
   /// the line counts differ.
@@ -58,8 +61,7 @@ class LyricsDisplay extends StatelessWidget {
     bool isContent(String l) =>
         l.trim().isNotEmpty && !RegExp(r'^\s*\[.*\]\s*$').hasMatch(l);
     final rom = text.split('\n').where(isContent).toList();
-    final count =
-        lines.where((l) => !l.isHeader && !l.isBlank).length;
+    final count = lines.where((l) => !l.isHeader && !l.isBlank).length;
     return rom.length == count ? rom : null;
   }
 
@@ -273,7 +275,8 @@ class LyricsDisplay extends StatelessWidget {
                     t.warning!,
                     style: TextStyle(
                         fontSize: 12,
-                        color: t.isRough ? Colors.orange[800] : Colors.grey[700]),
+                        color:
+                            t.isRough ? Colors.orange[800] : Colors.grey[700]),
                   ),
                 ),
               ],
@@ -332,8 +335,7 @@ class LyricsDisplay extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               FilledButton.tonal(
-                onPressed: () =>
-                    onViewModeChanged(TranslationViewMode.meaning),
+                onPressed: () => onViewModeChanged(TranslationViewMode.meaning),
                 child: const Text('Read it in Meaning'),
               ),
               if (aiAvailable) ...[
@@ -360,6 +362,8 @@ class LyricsDisplay extends StatelessWidget {
     }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      // Keep nearby lines built so the playing line can scroll into view.
+      cacheExtent: 4000,
       itemCount: t.lines.length + 2,
       itemBuilder: (context, i) {
         if (i == 0) {
@@ -416,7 +420,10 @@ class LyricsDisplay extends StatelessWidget {
           );
         }
         return _LineTile(
-            line: line, romanized: romFor[i], highlighter: highlighter);
+            line: line,
+            romanized: romFor[i],
+            highlighter: highlighter,
+            isActive: i == activeLineIndex);
       },
     );
   }
@@ -586,7 +593,13 @@ class _LineTile extends StatefulWidget {
   final LineTranslation line;
   final String? romanized;
   final TermHighlighter? highlighter;
-  const _LineTile({required this.line, this.romanized, this.highlighter});
+  final bool isActive;
+  const _LineTile({
+    required this.line,
+    this.romanized,
+    this.highlighter,
+    this.isActive = false,
+  });
 
   @override
   State<_LineTile> createState() => _LineTileState();
@@ -596,6 +609,22 @@ class _LineTileState extends State<_LineTile> {
   bool _expanded = false;
   SlangTerm? _selected;
   final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void didUpdateWidget(covariant _LineTile old) {
+    super.didUpdateWidget(old);
+    if (widget.isActive && !old.isActive) {
+      // Follow the song: bring the playing line into view.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          Scrollable.ensureVisible(context,
+              alignment: 0.35,
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOut);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -618,7 +647,9 @@ class _LineTileState extends State<_LineTile> {
     final spans = <InlineSpan>[];
     var pos = 0;
     for (final m in matches) {
-      if (m.start > pos) spans.add(TextSpan(text: text.substring(pos, m.start)));
+      if (m.start > pos) {
+        spans.add(TextSpan(text: text.substring(pos, m.start)));
+      }
       final selected = identical(_selected, m.term);
       final r = TapGestureRecognizer()
         ..onTap = () => setState(
@@ -656,103 +687,121 @@ class _LineTileState extends State<_LineTile> {
       color: scheme.primary,
     );
 
-    return InkWell(
-      onTap: l.hasDetails ? () => setState(() => _expanded = !_expanded) : null,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (l.isEnglish)
-              // Already English: show once, no duplicate "translation".
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    margin: const EdgeInsets.only(top: 3, right: 6),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey[400]!),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text('EN',
-                        style:
-                            TextStyle(fontSize: 9, color: Colors.grey[600])),
-                  ),
-                  Expanded(
-                    child: Text.rich(
-                        _highlighted(l.original.trim(), meaningStyle, scheme)),
-                  ),
-                ],
-              )
-            else ...[
-              Text.rich(_highlighted(l.original.trim(),
-                  TextStyle(fontSize: 14, color: Colors.grey[600]), scheme)),
-              if (widget.romanized != null)
-                Text.rich(_highlighted(
-                    widget.romanized!.trim(),
-                    TextStyle(
-                        fontSize: 13,
-                        fontStyle: FontStyle.italic,
-                        color: Colors.grey[600]),
-                    scheme)),
-              const SizedBox(height: 2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                      child: Text(l.displayMeaning.trim(), style: meaningStyle)),
-                  if (l.hasDetails)
-                    Icon(
-                      _expanded ? Icons.expand_less : Icons.info_outline,
-                      size: 16,
-                      color: Colors.grey[500],
-                    ),
-                ],
-              ),
-            ],
-            if (_selected != null)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(top: 6),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: scheme.tertiaryContainer.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text.rich(TextSpan(
-                  style: TextStyle(
-                      fontSize: 13, color: scheme.onTertiaryContainer),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      decoration: BoxDecoration(
+        color: widget.isActive
+            ? Colors.green.withValues(alpha: 0.12)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border(
+          left: BorderSide(
+            color: widget.isActive ? Colors.green[600]! : Colors.transparent,
+            width: 3,
+          ),
+        ),
+      ),
+      child: InkWell(
+        onTap:
+            l.hasDetails ? () => setState(() => _expanded = !_expanded) : null,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (l.isEnglish)
+                // Already English: show once, no duplicate "translation".
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextSpan(
-                        text: '${_selected!.label}: ',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    TextSpan(text: _selected!.meaning),
+                    Container(
+                      margin: const EdgeInsets.only(top: 3, right: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey[400]!),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text('EN',
+                          style:
+                              TextStyle(fontSize: 9, color: Colors.grey[600])),
+                    ),
+                    Expanded(
+                      child: Text.rich(_highlighted(
+                          l.original.trim(), meaningStyle, scheme)),
+                    ),
                   ],
-                )),
-              ),
-            if (_expanded) ...[
-              if (l.literal != null &&
-                  l.literal!.isNotEmpty &&
-                  l.literal != l.meaning)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text('Literally: ${l.literal}',
-                      style: TextStyle(
+                )
+              else ...[
+                Text.rich(_highlighted(l.original.trim(),
+                    TextStyle(fontSize: 14, color: Colors.grey[600]), scheme)),
+                if (widget.romanized != null)
+                  Text.rich(_highlighted(
+                      widget.romanized!.trim(),
+                      TextStyle(
                           fontSize: 13,
                           fontStyle: FontStyle.italic,
-                          color: Colors.grey[700])),
+                          color: Colors.grey[600]),
+                      scheme)),
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                        child:
+                            Text(l.displayMeaning.trim(), style: meaningStyle)),
+                    if (l.hasDetails)
+                      Icon(
+                        _expanded ? Icons.expand_less : Icons.info_outline,
+                        size: 16,
+                        color: Colors.grey[500],
+                      ),
+                  ],
                 ),
-              if (l.note != null && l.note!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(l.note!,
-                      style: TextStyle(fontSize: 13, color: Colors.grey[700])),
+              ],
+              if (_selected != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: scheme.tertiaryContainer.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text.rich(TextSpan(
+                    style: TextStyle(
+                        fontSize: 13, color: scheme.onTertiaryContainer),
+                    children: [
+                      TextSpan(
+                          text: '${_selected!.label}: ',
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      TextSpan(text: _selected!.meaning),
+                    ],
+                  )),
                 ),
+              if (_expanded) ...[
+                if (l.literal != null &&
+                    l.literal!.isNotEmpty &&
+                    l.literal != l.meaning)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('Literally: ${l.literal}',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontStyle: FontStyle.italic,
+                            color: Colors.grey[700])),
+                  ),
+                if (l.note != null && l.note!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(l.note!,
+                        style:
+                            TextStyle(fontSize: 13, color: Colors.grey[700])),
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

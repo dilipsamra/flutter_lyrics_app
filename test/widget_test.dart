@@ -50,6 +50,7 @@ Widget _display({
   VoidCallback? onTranslate,
   bool showRomanized = false,
   AsyncValue<String>? romanized,
+  int? activeLine,
 }) =>
     MaterialApp(
       home: Scaffold(
@@ -68,6 +69,7 @@ Widget _display({
           showRomanized: showRomanized,
           onToggleRomanized: (_) {},
           romanized: romanized,
+          activeLineIndex: activeLine,
         ),
       ),
     );
@@ -118,6 +120,28 @@ void main() {
     await tester.tapAt(box.centerLeft + const Offset(8, 0));
     await tester.pump();
     expect(find.text('pind: village'), findsOneWidget);
+  });
+
+  testWidgets('playing line is highlighted', (tester) async {
+    Color? bgOf(String text) {
+      final box = tester.widget<AnimatedContainer>(find
+          .ancestor(of: find.text(text), matching: find.byType(AnimatedContainer))
+          .first);
+      return (box.decoration as BoxDecoration).color;
+    }
+
+    await tester.pumpWidget(_display(
+        translation: _translation, mode: TranslationViewMode.lineByLine));
+    expect(bgOf('I miss you'), Colors.transparent);
+
+    // Line index 2 = "Teri yaad aundi" / "I miss you".
+    await tester.pumpWidget(_display(
+        translation: _translation,
+        mode: TranslationViewMode.lineByLine,
+        activeLine: 2));
+    await tester.pumpAndSettle();
+    expect(bgOf('I miss you'), isNot(Colors.transparent));
+    expect(bgOf('The village lanes'), Colors.transparent);
   });
 
   testWidgets('English lines are shown once with an EN tag', (tester) async {

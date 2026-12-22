@@ -129,8 +129,10 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
      reopening the song is instant and free
    - Switch views:
      - **Original**: lyrics as published
-     - **Lines**: each line with its English meaning underneath; tap a line for the
-       literal rendering and slang/cultural notes
+     - **Lines**: each line with its English meaning underneath. Slang and cultural terms
+       are **highlighted inline**; tap one to see what it means. Lines already in English
+       are shown once (tagged EN) instead of being "translated". Tap a line for the literal
+       rendering and notes
      - **Meaning**: what the song is about, themes, and a slang & references glossary
    - The **⋮** menu has Copy English, Copy original, and **Re-translate (higher quality)**:
      the default model (Gemini Flash-Lite) takes ~5–8 s per song; the higher-quality model

@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/lyrics.dart';
 import '../models/song_translation.dart';
 import '../providers/translation_provider.dart';
 import '../services/language_detector.dart';
+import '../services/term_highlighter.dart';
 
 /// Lyrics with a Punjabi-detection prompt and English meaning views.
 class LyricsDisplay extends StatelessWidget {
@@ -258,16 +260,20 @@ class LyricsDisplay extends StatelessWidget {
               ),
             ],
           ),
-          if (t.isRough && t.warning != null) ...[
+          if (t.warning != null) ...[
             const SizedBox(height: 8),
             Row(
               children: [
-                Icon(Icons.info_outline, size: 16, color: Colors.orange[700]),
+                Icon(Icons.info_outline,
+                    size: 16,
+                    color: t.isRough ? Colors.orange[700] : Colors.grey[600]),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     t.warning!,
-                    style: TextStyle(fontSize: 12, color: Colors.orange[800]),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: t.isRough ? Colors.orange[800] : Colors.grey[700]),
                   ),
                 ),
               ],
@@ -343,6 +349,7 @@ class LyricsDisplay extends StatelessWidget {
       );
     }
     final rom = _alignedRomanized(t.lines);
+    final highlighter = TermHighlighter(t.glossary);
     // Map each content line index -> romanized line.
     final romFor = <int, String>{};
     if (rom != null) {
@@ -362,6 +369,20 @@ class LyricsDisplay extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _romanizeToggle(context),
+              if (!highlighter.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.touch_app_outlined,
+                          size: 14, color: Colors.grey[600]),
+                      const SizedBox(width: 4),
+                      Text('Tap highlighted words for slang & references',
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.grey[600])),
+                    ],
+                  ),
+                ),
               if (misaligned)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -394,7 +415,8 @@ class LyricsDisplay extends StatelessWidget {
             ),
           );
         }
-        return _LineTile(line: line, romanized: romFor[i]);
+        return _LineTile(
+            line: line, romanized: romFor[i], highlighter: highlighter);
       },
     );
   }
@@ -448,7 +470,7 @@ class LyricsDisplay extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
                   children: [
                     TextSpan(
-                      text: '${g.term}: ',
+                      text: '${g.label}: ',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     TextSpan(text: g.meaning),
@@ -557,12 +579,14 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// Original line with its English meaning underneath; tap to reveal the
-/// literal rendering and cultural note.
+/// Original line with its English meaning underneath. Glossary terms in
+/// the original are highlighted; tapping one shows its meaning inline.
+/// Tapping the line reveals the literal rendering and cultural note.
 class _LineTile extends StatefulWidget {
   final LineTranslation line;
   final String? romanized;
-  const _LineTile({required this.line, this.romanized});
+  final TermHighlighter? highlighter;
+  const _LineTile({required this.line, this.romanized, this.highlighter});
 
   @override
   State<_LineTile> createState() => _LineTileState();
@@ -570,11 +594,68 @@ class _LineTile extends StatefulWidget {
 
 class _LineTileState extends State<_LineTile> {
   bool _expanded = false;
+  SlangTerm? _selected;
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  /// [text] with glossary terms as tappable highlighted spans.
+  InlineSpan _highlighted(String text, TextStyle base, ColorScheme scheme) {
+    final matches = widget.highlighter?.find(text) ?? const <TermMatch>[];
+    if (matches.isEmpty) return TextSpan(text: text, style: base);
+
+    final spans = <InlineSpan>[];
+    var pos = 0;
+    for (final m in matches) {
+      if (m.start > pos) spans.add(TextSpan(text: text.substring(pos, m.start)));
+      final selected = identical(_selected, m.term);
+      final r = TapGestureRecognizer()
+        ..onTap = () => setState(
+            () => _selected = identical(_selected, m.term) ? null : m.term);
+      _recognizers.add(r);
+      spans.add(TextSpan(
+        text: text.substring(m.start, m.end),
+        recognizer: r,
+        style: TextStyle(
+          color: scheme.onTertiaryContainer,
+          backgroundColor: selected
+              ? scheme.tertiaryContainer
+              : scheme.tertiaryContainer.withValues(alpha: 0.45),
+          fontWeight: FontWeight.w600,
+          decoration: TextDecoration.underline,
+          decorationStyle: TextDecorationStyle.dotted,
+          decorationColor: scheme.tertiary,
+        ),
+      ));
+      pos = m.end;
+    }
+    if (pos < text.length) spans.add(TextSpan(text: text.substring(pos)));
+    return TextSpan(style: base, children: spans);
+  }
 
   @override
   Widget build(BuildContext context) {
+    _disposeRecognizers();
     final l = widget.line;
     final scheme = Theme.of(context).colorScheme;
+    final meaningStyle = TextStyle(
+      fontSize: 16,
+      height: 1.4,
+      fontWeight: FontWeight.w500,
+      color: scheme.primary,
+    );
+
     return InkWell(
       onTap: l.hasDetails ? () => setState(() => _expanded = !_expanded) : null,
       borderRadius: BorderRadius.circular(8),
@@ -583,37 +664,75 @@ class _LineTileState extends State<_LineTile> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l.original.trim(),
-                style: TextStyle(fontSize: 14, color: Colors.grey[600])),
-            if (widget.romanized != null)
-              Text(widget.romanized!.trim(),
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontStyle: FontStyle.italic,
-                      color: Colors.grey[600])),
-            const SizedBox(height: 2),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    l.displayMeaning.trim(),
-                    style: TextStyle(
-                      fontSize: 16,
-                      height: 1.4,
-                      fontWeight: FontWeight.w500,
-                      color: scheme.primary,
+            if (l.isEnglish)
+              // Already English: show once, no duplicate "translation".
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 3, right: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey[400]!),
+                      borderRadius: BorderRadius.circular(4),
                     ),
+                    child: Text('EN',
+                        style:
+                            TextStyle(fontSize: 9, color: Colors.grey[600])),
                   ),
+                  Expanded(
+                    child: Text.rich(
+                        _highlighted(l.original.trim(), meaningStyle, scheme)),
+                  ),
+                ],
+              )
+            else ...[
+              Text.rich(_highlighted(l.original.trim(),
+                  TextStyle(fontSize: 14, color: Colors.grey[600]), scheme)),
+              if (widget.romanized != null)
+                Text.rich(_highlighted(
+                    widget.romanized!.trim(),
+                    TextStyle(
+                        fontSize: 13,
+                        fontStyle: FontStyle.italic,
+                        color: Colors.grey[600]),
+                    scheme)),
+              const SizedBox(height: 2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                      child: Text(l.displayMeaning.trim(), style: meaningStyle)),
+                  if (l.hasDetails)
+                    Icon(
+                      _expanded ? Icons.expand_less : Icons.info_outline,
+                      size: 16,
+                      color: Colors.grey[500],
+                    ),
+                ],
+              ),
+            ],
+            if (_selected != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                if (l.hasDetails)
-                  Icon(
-                    _expanded ? Icons.expand_less : Icons.info_outline,
-                    size: 16,
-                    color: Colors.grey[500],
-                  ),
-              ],
-            ),
+                child: Text.rich(TextSpan(
+                  style: TextStyle(
+                      fontSize: 13, color: scheme.onTertiaryContainer),
+                  children: [
+                    TextSpan(
+                        text: '${_selected!.label}: ',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    TextSpan(text: _selected!.meaning),
+                  ],
+                )),
+              ),
             if (_expanded) ...[
               if (l.literal != null &&
                   l.literal!.isNotEmpty &&

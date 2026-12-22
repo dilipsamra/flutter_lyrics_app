@@ -16,6 +16,7 @@ class SongMeaningService {
   final TranslationDatabase? Function() _db;
   final TranslationService _fallback;
   final Future<Lyrics?> Function(Song song)? _findHumanTranslation;
+  final LlmClient Function(LlmConfig config) _clientFor;
 
   /// Max unique lines per LLM request. Output tokens dominate latency, so
   /// longer songs are split and the chunks run in parallel (each sees the
@@ -30,7 +31,9 @@ class SongMeaningService {
     TranslationDatabase? Function()? db,
     TranslationService? fallback,
     Future<Lyrics?> Function(Song song)? findHumanTranslation,
+    LlmClient Function(LlmConfig config)? clientFor,
   })  : _findHumanTranslation = findHumanTranslation,
+        _clientFor = clientFor ?? LlmClient.new,
         _loadConfig = loadConfig ?? ((hq) => LlmConfig.fromEnv(null, hq)),
         _db = db ?? (() => TranslationDatabase.shared),
         _fallback = fallback ?? TranslationService();
@@ -134,12 +137,8 @@ class SongMeaningService {
       }
     }
 
-    final config = _loadConfig(highQuality);
-    String? aiError;
-    if (config != null) {
-      try {
-        final result = await translateWithLlm(
-          LlmClient(config),
+    Future<SongTranslation> viaAi(LlmConfig c) => translateWithLlm(
+          _clientFor(c),
           songId: song.id,
           title: song.name,
           artist: song.artist,
@@ -147,10 +146,30 @@ class SongMeaningService {
           humanTranslation: human?.lyrics,
           humanTranslationUrl: human?.sourceUrl,
         );
+
+    final config = _loadConfig(highQuality);
+    String? aiError;
+    if (config != null) {
+      try {
+        final result = await viaAi(config);
         await _save(result, lyrics, song);
         return result;
       } on LlmException catch (e) {
         aiError = e.message;
+        // The higher-quality model is often overloaded on the free tier;
+        // the fast model usually isn't. Better a good answer than an error.
+        final fast = highQuality && e.statusCode == 503 ? _loadConfig(false) : null;
+        if (fast != null && fast.model != config.model) {
+          try {
+            final result = await viaAi(fast);
+            await _save(result, lyrics, song);
+            return result.copyWith(
+                warning: 'The higher-quality model is busy right now, so the '
+                    'fast model was used. Try again later.');
+          } on LlmException catch (e2) {
+            aiError = e2.message;
+          }
+        }
       } catch (e) {
         aiError = 'AI translation failed: $e';
       }
@@ -237,8 +256,15 @@ class SongMeaningService {
         if (g is! Map) continue;
         final term = _str(g['term']);
         final meaning = _str(g['meaning']);
+        final romanized = _str(g['romanized']);
         if (term != null && meaning != null) {
-          glossary.putIfAbsent(term.toLowerCase(), () => SlangTerm(term: term, meaning: meaning));
+          glossary.putIfAbsent(
+              term.toLowerCase(),
+              () => SlangTerm(
+                  term: term,
+                  meaning: meaning,
+                  romanized:
+                      romanized?.toLowerCase() == term.toLowerCase() ? null : romanized));
         }
       }
       for (final l in (json['lines'] as List? ?? const [])) {
@@ -261,10 +287,13 @@ class SongMeaningService {
         return LineTranslation(original: p.text, isHeader: p.isHeader);
       }
       final r = results[p.uniqueIndex! + 1];
+      final english = r?['english'] == true;
       return LineTranslation(
         original: p.text,
-        meaning: _str(r?['meaning']),
-        literal: _str(r?['literal']),
+        isEnglish: english,
+        // English lines are shown as-is; drop any echoed "translation".
+        meaning: english ? null : _str(r?['meaning']),
+        literal: english ? null : _str(r?['literal']),
         note: _str(r?['note']),
       );
     }).toList();
@@ -386,11 +415,12 @@ class SongMeaningService {
           'type': 'object',
           'properties': {
             'id': {'type': 'integer'},
+            'english': {'type': 'boolean'},
             'meaning': {'type': 'string'},
             'literal': {'type': 'string'},
             'note': {'type': 'string'},
           },
-          'required': ['id', 'meaning', 'literal', 'note'],
+          'required': ['id', 'english', 'meaning', 'literal', 'note'],
         },
       },
       'glossary': {
@@ -399,9 +429,10 @@ class SongMeaningService {
           'type': 'object',
           'properties': {
             'term': {'type': 'string'},
+            'romanized': {'type': 'string'},
             'meaning': {'type': 'string'},
           },
-          'required': ['term', 'meaning'],
+          'required': ['term', 'romanized', 'meaning'],
         },
       },
     },
@@ -440,15 +471,18 @@ Return JSON in exactly this shape:
 {
   "summary": "2-3 sentences: what the song is about, who is speaking to whom, and the mood",
   "themes": ["short theme", "..."],
-  "lines": [{"id": 1, "meaning": "natural English meaning", "literal": "closer word-for-word rendering", "note": ""}],
-  "glossary": [{"term": "romanized term", "meaning": "short explanation"}]
+  "lines": [{"id": 1, "english": false, "meaning": "natural English meaning", "literal": "closer word-for-word rendering", "note": ""}],
+  "glossary": [{"term": "term exactly as written in the lyrics", "romanized": "Latin-letter form, or empty if already romanized", "meaning": "short explanation"}]
 }
 
 Rules:
 - Exactly one "lines" entry for every id below, using the same ids.
-- If a line is already English, copy it as "meaning" and leave "literal" empty.
+- "english": true only if the WHOLE line is already English (or English slang); then "meaning" and "literal" must be "". Don't translate English.
+- Mixed lines (Punjabi with some English words): translate the Punjabi and keep the English words as they are.
 - "note": empty string unless the line has slang, a metaphor or a cultural reference worth explaining.
-- "glossary": up to 10 notable slang or cultural terms used in the song.
+- "glossary": up to 12 notable slang or cultural terms used in the song. "term" must be copied character-for-character from the lyrics line where it appears (same script, spelling and inflection), because the app highlights it inline:
+  - romanized line "Kudiye tu sunn" -> {"term": "Kudiye", "romanized": ""}
+  - Gurmukhi line "ਜੱਟ ਨਹੀਂ ਡਰਦਾ" -> {"term": "ਜੱਟ", "romanized": "jatt"} (never write a Gurmukhi word in Latin letters in "term")
 
 Lines (id: text):
 $numbered$ref''';

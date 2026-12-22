@@ -3,6 +3,7 @@ import '../models/song.dart';
 import 'lyrics_provider.dart';
 import '../models/song_translation.dart';
 import '../services/language_detector.dart';
+import '../services/song_about_service.dart';
 import '../services/song_meaning_service.dart';
 import '../services/translation_service.dart';
 
@@ -86,6 +87,16 @@ class SongMeaningNotifier extends StateNotifier<AsyncValue<SongTranslation?>> {
     state = const AsyncValue.data(null);
   }
 }
+
+final songAboutServiceProvider = Provider<SongAboutService>((ref) {
+  return SongAboutService();
+});
+
+/// "What's this song about?" for songs without lyrics.
+final songAboutProvider =
+    FutureProvider.family<SongAbout, Song>((ref, song) {
+  return ref.read(songAboutServiceProvider).explain(song);
+});
 
 /// Songs translated before (library screen). Invalidate after changes.
 final savedTranslationsProvider =

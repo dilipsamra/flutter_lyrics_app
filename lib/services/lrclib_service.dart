@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../models/lyrics.dart';
+import '../models/lyrics_candidate.dart';
 import '../models/song.dart';
 import 'genius_matcher.dart';
 
@@ -39,6 +40,45 @@ class LrclibService {
       if (best != null) return _toLyrics(best);
     }
     return null;
+  }
+
+  /// Search LRCLIB by artist and score every returned title, so spelling
+  /// variants of the title still surface.
+  Future<List<LyricsCandidate>> artistCandidates(Song song,
+      {double minScore = 0.4}) async {
+    final out = <LyricsCandidate>[];
+    final durationSec = song.durationMs ~/ 1000;
+    for (final artist in GeniusMatcher.spotifyArtists(song.artist).take(2)) {
+      final response = await _dio.get('search', queryParameters: {'q': artist});
+      final data = response.data;
+      if (data is! List) continue;
+      for (final r in data.whereType<Map<String, dynamic>>()) {
+        final plain = r['plainLyrics'];
+        if (r['instrumental'] == true || plain is! String || plain.trim().isEmpty) {
+          continue;
+        }
+        final rArtist = (r['artistName'] as String?) ?? '';
+        if (GeniusMatcher.similarity(artist, rArtist) < 0.7 &&
+            !GeniusMatcher.normalize(rArtist)
+                .contains(GeniusMatcher.normalize(artist))) {
+          continue;
+        }
+        final d = r['duration'];
+        if (durationSec > 0 && d is num && (d - durationSec).abs() > 30) continue;
+        final title = (r['trackName'] as String?) ?? '';
+        final score = GeniusMatcher.similarity(song.name, title);
+        if (score < minScore) continue;
+        out.add(LyricsCandidate(
+          title: title,
+          artist: rArtist,
+          source: LyricsSource.lrclib,
+          score: score,
+          load: () async => _toLyrics(r),
+        ));
+      }
+    }
+    out.sort((x, y) => y.score.compareTo(x.score));
+    return out;
   }
 
   /// Choose the best LRCLIB result: title/artist similarity (same scoring as

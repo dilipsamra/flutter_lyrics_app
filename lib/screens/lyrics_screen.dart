@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
 import '../models/lyrics.dart';
 import '../providers/lyrics_provider.dart';
+import '../widgets/not_found_view.dart';
 import '../widgets/paste_lyrics_dialog.dart';
 import '../providers/translation_provider.dart';
 import '../services/language_detector.dart';
@@ -301,59 +302,22 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                     CircularProgressIndicator(),
                     SizedBox(height: 16),
                     Text('Fetching lyrics…'),
+                    SizedBox(height: 4),
+                    Text('Hard-to-find songs can take ~15 s',
+                        style: TextStyle(fontSize: 12, color: Colors.grey)),
                   ],
                 ),
               ),
-              error: (error, stack) => Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline,
-                        size: 64,
-                        color: Colors.red[300],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        error is LyricsNotFoundException
-                            ? 'Couldn\'t find lyrics for this song'
-                            : 'Failed to load lyrics',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        error is LyricsNotFoundException
-                            ? 'Checked Genius and LRCLIB. You can paste the '
-                                'lyrics from anywhere and still get the '
-                                'English meaning.\n\n${error.attempts.join('\n')}'
-                            : error.toString(),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: Colors.grey[700]),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: _pasteLyrics,
-                        icon: const Icon(Icons.content_paste),
-                        label: const Text('Paste lyrics'),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: () {
-                          ref.read(currentLyricsProvider.notifier)
-                              .fetchLyrics(widget.song);
-                        },
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                ),
+              error: (error, stack) => NotFoundView(
+                song: widget.song,
+                error: error,
+                onPaste: _pasteLyrics,
+                onRetry: () => ref
+                    .read(currentLyricsProvider.notifier)
+                    .fetchLyrics(widget.song),
+                onPickCandidate: (c) => ref
+                    .read(currentLyricsProvider.notifier)
+                    .useCandidate(widget.song, c),
               ),
             ),
           ),

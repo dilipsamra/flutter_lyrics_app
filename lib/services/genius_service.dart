@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:html/parser.dart' as html_parser;
 import '../models/lyrics.dart';
+import '../models/lyrics_candidate.dart';
 import 'genius_matcher.dart';
 
 /// Service for interacting with Genius API and fetching lyrics
@@ -259,21 +260,84 @@ class GeniusService {
         throw Exception('Song not found on Genius');
       }
 
-      var songData = searchResult['result'] as Map<String, dynamic>;
+      final songData = searchResult['result'] as Map<String, dynamic>;
       final id = songData['id'] as int?;
-      if (id != null) {
-        _matchedIds[_key(songTitle, artist)] = id;
-        // Full details add language + linked translations; optional.
-        try {
-          songData = await _getSongDetails(id);
-        } catch (_) {}
-      }
-
-      final lyricsText = await _scrapeLyrics(songData['url'] as String);
-      return Lyrics.fromGeniusJson({'result': songData}, lyricsText);
+      if (id != null) _matchedIds[_key(songTitle, artist)] = id;
+      return await lyricsForSong(songData);
     } catch (e) {
       throw Exception('Failed to get lyrics: $e');
     }
+  }
+
+  /// Lyrics for a Genius song object (search hit result or catalog entry).
+  Future<Lyrics> lyricsForSong(Map<String, dynamic> songData) async {
+    var data = songData;
+    final id = data['id'] as int?;
+    if (id != null) {
+      // Full details add language + linked translations; optional.
+      try {
+        data = await _getSongDetails(id);
+      } catch (_) {}
+    }
+    final lyricsText = await _scrapeLyrics(data['url'] as String);
+    return Lyrics.fromGeniusJson({'result': data}, lyricsText);
+  }
+
+  /// Songs by an artist id, cached. Up to [maxPages] x 50.
+  final Map<int, List<Map<String, dynamic>>> _artistSongs = {};
+
+  Future<List<Map<String, dynamic>>> _songsByArtist(int artistId,
+      {int maxPages = 4}) async {
+    final cached = _artistSongs[artistId];
+    if (cached != null) return cached;
+    final songs = <Map<String, dynamic>>[];
+    int? page = 1;
+    while (page != null && page <= maxPages) {
+      final r = await _dio.get(
+        '/artists/$artistId/songs',
+        queryParameters: {'per_page': 50, 'page': page, 'sort': 'popularity'},
+        options: Options(headers: {'Authorization': 'Bearer $_accessToken'}),
+      );
+      final resp = r.data['response'] as Map<String, dynamic>;
+      songs.addAll((resp['songs'] as List).whereType<Map<String, dynamic>>());
+      page = resp['next_page'] as int?;
+    }
+    return _artistSongs[artistId] = songs;
+  }
+
+  /// Match against the artist's whole Genius catalog instead of relying on
+  /// search ranking; tolerant of romanization differences. Returns every
+  /// title with similarity >= [minScore], best first.
+  Future<List<LyricsCandidate>> catalogCandidates(String songTitle, String artist,
+      {double minScore = 0.4}) async {
+    final out = <LyricsCandidate>[];
+    for (final a in GeniusMatcher.spotifyArtists(artist).take(2)) {
+      final hits = await _search(a);
+      int? artistId;
+      for (final h in hits.whereType<Map<String, dynamic>>()) {
+        final pa = h['result']?['primary_artist'] as Map<String, dynamic>?;
+        final name = pa?['name'] as String?;
+        if (name != null && GeniusMatcher.similarity(a, name) >= 0.85) {
+          artistId = pa!['id'] as int?;
+          break;
+        }
+      }
+      if (artistId == null) continue;
+      for (final song in await _songsByArtist(artistId)) {
+        final title = (song['title'] as String?) ?? '';
+        final score = GeniusMatcher.similarity(songTitle, title);
+        if (score < minScore) continue;
+        out.add(LyricsCandidate(
+          title: title,
+          artist: (song['primary_artist']?['name'] as String?) ?? a,
+          source: LyricsSource.genius,
+          score: score,
+          load: () => lyricsForSong(song),
+        ));
+      }
+    }
+    out.sort((x, y) => y.score.compareTo(x.score));
+    return out;
   }
 
 

@@ -34,6 +34,25 @@ void main() {
     });
   });
 
+  group('spelling tolerance', () {
+    test('romanization variants of the same title match strongly', () {
+      expect(
+          GeniusMatcher.similarity(
+              'Kacherian Ch Mele Lagde', 'Kachehriyan Ch Mele Lagde'),
+          greaterThan(0.8));
+      expect(GeniusMatcher.similarity('Ishq', 'Ishk'), greaterThan(0.5));
+    });
+
+    test('different-length titles do not match on letters', () {
+      expect(GeniusMatcher.similarity('Lover', 'Loverboy'), lessThan(0.6));
+    });
+
+    test('unrelated titles stay low', () {
+      expect(GeniusMatcher.similarity('Kacherian Ch Mele Lagde', 'Kali Kite Mil'),
+          lessThan(0.4));
+    });
+  });
+
   group('bestOriginal', () {
     test('prefers correct artist over first hit', () {
       final hits = [

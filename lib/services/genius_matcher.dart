@@ -81,9 +81,38 @@ class GeniusMatcher {
     final contained =
         shorter >= 2 && (inter == ta.length || inter == tb.length);
     // Also compare without spaces: "Kala Chashma" vs "Kalachashma"
-    final squashed = na.replaceAll(' ', '') == nb.replaceAll(' ', '');
-    if (squashed) return 0.95;
-    return contained ? (dice + 1) / 2 : dice;
+    final sa = na.replaceAll(' ', '');
+    final sb = nb.replaceAll(' ', '');
+    if (sa == sb) return 0.95;
+    final tokenScore = contained ? (dice + 1) / 2 : dice;
+    // Spelling variants ("Kacherian" / "Kachehrian", "Ishq" / "Ishk"):
+    // letter-pair overlap, only between similar-length titles so "Lover"
+    // doesn't match "Loverboy".
+    final ratio = sa.length < sb.length ? sa.length / sb.length : sb.length / sa.length;
+    if (ratio >= 0.8) {
+      final c = _bigramDice(sa, sb) * 0.95;
+      if (c > tokenScore) return c;
+    }
+    return tokenScore;
+  }
+
+  static double _bigramDice(String a, String b) {
+    if (a.length < 2 || b.length < 2) return 0;
+    final ba = <String, int>{};
+    for (var i = 0; i < a.length - 1; i++) {
+      final g = a.substring(i, i + 2);
+      ba[g] = (ba[g] ?? 0) + 1;
+    }
+    var inter = 0;
+    for (var i = 0; i < b.length - 1; i++) {
+      final g = b.substring(i, i + 2);
+      final n = ba[g] ?? 0;
+      if (n > 0) {
+        inter++;
+        ba[g] = n - 1;
+      }
+    }
+    return 2 * inter / ((a.length - 1) + (b.length - 1));
   }
 
   /// Spotify gives "A, B, C"; Genius primary artist may be any of them.

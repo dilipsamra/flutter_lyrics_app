@@ -10,6 +10,7 @@ import 'genius_matcher.dart';
 /// (9/10 in a live spot check), mostly in Gurmukhi script.
 class LrclibService {
   final Dio _dio;
+  static final _gurmukhi = RegExp(r'[\u0A00-\u0A7F]');
 
   LrclibService({Dio? dio})
       : _dio = dio ??
@@ -38,6 +39,41 @@ class LrclibService {
       if (data is! List) continue;
       final best = pickBest(data, song.name, song.artist, song.durationMs ~/ 1000);
       if (best != null) return _toLyrics(best);
+    }
+    return null;
+  }
+
+  /// Time-synced lyrics (LRC) for [song], if LRCLIB has them. Used to
+  /// highlight the current line during playback.
+  ///
+  /// [gurmukhi]: script of the lyrics being displayed. Versions in the same
+  /// script are preferred, since lines can only be matched within a script.
+  Future<String?> syncedLyrics(Song song, {bool? gurmukhi}) async {
+    final title = GeniusMatcher.cleanForQuery(song.name);
+    final artist =
+        GeniusMatcher.spotifyArtists(song.artist).firstOrNull ?? song.artist;
+    for (final params in [
+      {'track_name': title, 'artist_name': artist},
+      {'q': '$title $artist'},
+    ]) {
+      final response = await _dio.get('search', queryParameters: params);
+      final data = response.data;
+      if (data is! List) continue;
+      final dur = song.durationMs ~/ 1000;
+      if (gurmukhi != null) {
+        final sameScript = data
+            .whereType<Map<String, dynamic>>()
+            .where((r) =>
+                r['syncedLyrics'] is String &&
+                _gurmukhi.hasMatch(r['syncedLyrics'] as String) == gurmukhi)
+            .toList();
+        final best = pickBest(sameScript, song.name, song.artist, dur,
+            requireSynced: true);
+        if (best != null) return best['syncedLyrics'] as String;
+      }
+      final best =
+          pickBest(data, song.name, song.artist, dur, requireSynced: true);
+      if (best != null) return best['syncedLyrics'] as String;
     }
     return null;
   }
@@ -85,7 +121,8 @@ class LrclibService {
   /// Genius matching), plain lyrics present, not instrumental, and duration
   /// close to Spotify's when both are known.
   static Map<String, dynamic>? pickBest(
-      List<dynamic> results, String title, String artist, int durationSec) {
+      List<dynamic> results, String title, String artist, int durationSec,
+      {bool requireSynced = false}) {
     final artists = GeniusMatcher.spotifyArtists(artist);
     Map<String, dynamic>? best;
     var bestScore = 0.0;
@@ -94,6 +131,10 @@ class LrclibService {
       final plain = r['plainLyrics'];
       if (r['instrumental'] == true || plain is! String || plain.trim().isEmpty) {
         continue;
+      }
+      if (requireSynced) {
+        final synced = r['syncedLyrics'];
+        if (synced is! String || synced.trim().isEmpty) continue;
       }
       final t = GeniusMatcher.similarity(title, (r['trackName'] as String?) ?? '');
       if (t < 0.6) continue;

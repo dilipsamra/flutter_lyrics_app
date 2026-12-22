@@ -17,12 +17,11 @@ dependencies:
   shimmer: ^3.0.0
   url_launcher: ^6.2.0
   html: ^0.15.4
-  just_audio: ^0.9.36
-  audio_session: ^0.1.18
   drift: ^2.14.0
   drift_flutter: ^0.1.0
   path_provider: ^2.1.0
   path: ^1.8.3
+  spotify_sdk: ^3.0.2
 
 dev_dependencies:
   drift_dev: ^2.14.0

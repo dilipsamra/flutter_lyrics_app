@@ -1,13 +1,13 @@
 # Flutter Punjabi Lyrics Translator
 
-A Flutter app for searching Spotify songs, fetching lyrics from Genius, and translating Punjabi lyrics to English using Google Translate. **Now with Spotify audio preview playback!**
+A Flutter app for searching Spotify songs, fetching lyrics from Genius, and explaining what Punjabi songs mean in English. **Plays songs through your Spotify app, with the lyrics following along.**
 
 ---
 
 ## 🎵 Features
 
 - **Spotify Integration**: Search for any song on Spotify with rich metadata (album art, artist, album)
-- **🎧 Audio Playback**: Play 30-second Spotify preview clips directly in the app with full playback controls
+- **🎧 Play in Spotify**: Play, pause and seek the song in your Spotify app from the lyrics screen; the Lines view highlights and follows the line being sung (when LRCLIB has time-synced lyrics)
 - **Genius Lyrics**: Automatically fetch lyrics from Genius.com
 - **Translation**: Translate Punjabi lyrics to English using Google Cloud Translation API
 - **Multiple View Modes**: View original lyrics, translated lyrics, or side-by-side comparison
@@ -97,6 +97,27 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
 
 ---
 
+## 🎧 Spotify playback setup (one-time)
+
+Playback goes through the Spotify app (App Remote), which needs a little setup in the
+[Spotify Developer Dashboard](https://developer.spotify.com/dashboard) for the app whose
+`SPOTIFY_CLIENT_ID` is in `.env`:
+
+1. Open your app → **Settings** → **Edit**.
+2. Under **Redirect URIs** add exactly: `punjabilyrics://spotify-login-callback`
+3. Under **APIs used** tick **iOS** (and **Android** if you build for it).
+4. Under **iOS app bundles** add the bundle ID: `com.example.flutterLyricsApp`
+   (shown in Xcode → Runner target → General).
+5. Save. If friends will use it, add their Spotify emails under **User Management**
+   (new apps allow the owner plus 5 users).
+
+Requirements: the **Spotify app installed** on the phone, and **Spotify Premium** to play a
+specific song (Free accounts are limited to shuffle by Spotify). Optional: override the
+redirect with `SPOTIFY_REDIRECT_URL` in `.env` (must match the dashboard and the URL scheme in
+`ios/Runner/Info.plist`).
+
+---
+
 ## 📱 Usage
 
 1. **Search for a Song**
@@ -104,11 +125,12 @@ A Flutter app for searching Spotify songs, fetching lyrics from Genius, and tran
    - Results appear as you type (with intelligent debouncing for smooth performance)
    - Browse through the Spotify results
 
-2. **Play Song Previews** 🎧
-   - Tap the play button on any song in the search results
-   - Control playback with play/pause buttons
-   - Scrub through the 30-second preview with the seek slider
-   - Audio continues playing while browsing other screens
+2. **Play in Spotify** 🎧 (needs the Spotify app; see *Spotify playback setup* below)
+   - On the lyrics screen tap **Play in Spotify**. The first time, Spotify opens briefly to
+     authorise, then the song starts
+   - Pause/resume and seek from the bar; it keeps playing in the background like normal Spotify
+   - In **Lines**, the line being sung is highlighted and scrolled into view when time-synced
+     lyrics are available (most romanized songs; Gurmukhi/romanized mismatches don't sync)
 
 3. **View Lyrics**
    - Tap any song from the search results
@@ -165,12 +187,13 @@ lib/
 │   ├── spotify_service.dart       # Spotify API client
 │   ├── genius_service.dart        # Genius API + web scraping
 │   ├── translation_service.dart   # Google Translate API client
-│   └── audio_player_service.dart  # Audio playback management
+│   ├── spotify_remote.dart        # Spotify App Remote wrapper
+│   └── synced_lyrics.dart         # LRC parsing + line alignment
 ├── providers/                     # Riverpod state management
 │   ├── song_provider.dart         # Song search state with debouncing
 │   ├── lyrics_provider.dart       # Lyrics state
 │   ├── translation_provider.dart  # Translation state
-│   └── audio_player_provider.dart # Audio playback state
+│   └── spotify_player_provider.dart # Spotify playback state
 ├── screens/                       # App screens
 │   ├── home_screen.dart           # Main search screen
 │   └── lyrics_screen.dart         # Lyrics display with audio player
@@ -190,8 +213,7 @@ lib/
 - **flutter_dotenv**: Environment variable management
 - **cached_network_image**: Image caching for album art
 - **html**: HTML parsing for web scraping Genius lyrics
-- **just_audio**: High-performance audio playback
-- **audio_session**: Audio session management
+- **spotify_sdk**: Spotify App Remote (play/pause/seek in the Spotify app)
 
 ---
 
@@ -242,12 +264,12 @@ lib/
 
 ## 🎨 Features in Detail
 
-### Audio Playback
-- Plays 30-second Spotify preview clips
-- Full playback controls (play, pause, seek)
-- Visual progress indicator with time display
-- Persistent playback across screens
-- Automatic state synchronization
+### Spotify playback
+- Spotify App Remote (`spotify_sdk`): controls the Spotify app, so it's full songs with
+  your own account
+- Spotify Free: shuffle-style playback only; **playing a chosen song needs Premium**
+  (Spotify's rule for App Remote)
+- Synced lines from LRCLIB time-stamped lyrics, aligned to the displayed lines
 
 ### State Management
 - Uses **Riverpod 2.x** for reactive state management
@@ -329,18 +351,18 @@ If you encounter any issues:
 2. Ensure all dependencies are installed (`flutter pub get`)
 3. Verify your Flutter SDK is up to date (`flutter upgrade`)
 4. Check API quotas haven't been exceeded
-5. For audio playback issues, ensure device audio permissions are granted
+5. For playback issues, see *Spotify playback setup* (redirect URI, bundle ID, Premium)
 
 ---
 
 ## 🙏 Acknowledgments
 
-- **Spotify** for music metadata and preview clips
+- **Spotify** for music metadata and App Remote playback
+- **LRCLIB** for open, time-synced lyrics
 - **Genius** for lyrics
 - **Google Cloud** for translation services
 - **Flutter** community for amazing packages
-- **just_audio** team for excellent audio playback library
 
 ---
 
-Enjoy translating lyrics with audio! 🎶🎧
+Enjoy understanding the songs you love! 🎶

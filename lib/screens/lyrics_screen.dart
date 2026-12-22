@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/song.dart';
 import '../models/lyrics.dart';
+import '../models/song_translation.dart';
+import '../providers/spotify_player_provider.dart';
+import '../services/synced_lyrics.dart';
+import '../widgets/spotify_player_bar.dart';
 import '../providers/lyrics_provider.dart';
 import '../widgets/not_found_view.dart';
 import '../widgets/paste_lyrics_dialog.dart';
@@ -28,16 +33,71 @@ class LyricsScreen extends ConsumerStatefulWidget {
 class _LyricsScreenState extends ConsumerState<LyricsScreen> {
   bool _showRomanized = false;
 
+  // Time-synced lyrics (LRCLIB) for highlighting the line being sung.
+  List<SyncedLine>? _synced;
+  String? _syncedForLyrics;
+  LyricsSync? _sync;
+  SongTranslation? _syncedTranslation;
+  int? _activeLine;
+  Timer? _syncTimer;
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadSynced(Lyrics lyrics) async {
+    if (_syncedForLyrics == lyrics.lyrics) return;
+    _syncedForLyrics = lyrics.lyrics;
+    try {
+      final lrc = await ref.read(lrclibServiceProvider).syncedLyrics(
+          widget.song,
+          gurmukhi: RegExp(r'[\u0A00-\u0A7F]').hasMatch(lyrics.lyrics));
+      if (!mounted || _syncedForLyrics != lyrics.lyrics) return;
+      setState(() {
+        _synced = lrc == null ? null : LyricsSync.parseLrc(lrc);
+        _syncedTranslation = null; // re-align
+      });
+    } catch (e) {
+      debugPrint('Synced lyrics unavailable: $e');
+    }
+  }
+
+  /// Alignment for [t], memoised per translation object.
+  LyricsSync? _syncFor(SongTranslation? t) {
+    if (t == null || _synced == null) return null;
+    if (!identical(t, _syncedTranslation)) {
+      _syncedTranslation = t;
+      _sync = LyricsSync.align(_synced!, t.lines);
+    }
+    return _sync;
+  }
+
+  void _tickSync() {
+    final player = ref.read(spotifyPlayerProvider);
+    final sync = _sync;
+    int? line;
+    if (sync != null && player.isOn(widget.song) && player.player != null) {
+      line = sync.lineAt(
+          Duration(milliseconds: player.player!.positionAt(DateTime.now())));
+    }
+    if (line != _activeLine && mounted) setState(() => _activeLine = line);
+  }
+
   @override
   void initState() {
     super.initState();
+    _syncTimer =
+        Timer.periodic(const Duration(milliseconds: 300), (_) => _tickSync());
     // Clear previous state and fetch new lyrics when screen loads
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Clear any previous lyrics and translations
       ref.read(currentLyricsProvider.notifier).clearLyrics();
       ref.read(songMeaningProvider.notifier).clear();
       // Reset view mode to original
-      ref.read(translationViewModeProvider.notifier).state = TranslationViewMode.original;
+      ref.read(translationViewModeProvider.notifier).state =
+          TranslationViewMode.original;
       // Fetch new lyrics
       ref.read(currentLyricsProvider.notifier).fetchLyrics(widget.song);
     });
@@ -91,7 +151,7 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
   Future<void> _openInSpotify() async {
     final uri = Uri.parse(widget.song.spotifyUri);
     final webUrl = Uri.parse(widget.song.spotifyUrl);
-    
+
     // Try to open in Spotify app first
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -102,7 +162,8 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Could not open Spotify. Please install the Spotify app.'),
+            content:
+                Text('Could not open Spotify. Please install the Spotify app.'),
             duration: Duration(seconds: 3),
           ),
         );
@@ -125,6 +186,7 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
         if (prev?.valueOrNull != null) meaning.clear();
         meaning.loadCached(widget.song, lyrics.lyrics,
             anyLyrics: lyrics.source == LyricsSource.saved);
+        _loadSynced(lyrics);
       }
     });
 
@@ -228,29 +290,10 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
             ),
           ),
 
-          // Open in Spotify button
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              border: Border(
-                bottom: BorderSide(
-                  color: Colors.grey[300]!,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: ElevatedButton.icon(
-              onPressed: () => _openInSpotify(),
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('Open in Spotify'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green[700],
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                minimumSize: const Size(double.infinity, 48),
-              ),
-            ),
+          SpotifyPlayerBar(
+            song: widget.song,
+            onOpenInSpotify: _openInSpotify,
+            hasSync: _syncFor(translationState.valueOrNull) != null,
           ),
 
           // Lyrics content
@@ -274,6 +317,7 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
                 final canRomanize = romUrl != null && lyrics.language == 'pa';
 
                 return LyricsDisplay(
+                  activeLineIndex: _activeLine,
                   canRomanize: canRomanize,
                   showRomanized: _showRomanized,
                   onToggleRomanized: (v) => setState(() => _showRomanized = v),

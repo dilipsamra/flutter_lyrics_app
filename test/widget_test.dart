@@ -104,6 +104,39 @@ void main() {
     expect(find.text('Pind means village'), findsOneWidget);
   });
 
+  testWidgets('glossary terms are highlighted inline and tappable',
+      (tester) async {
+    await tester.pumpWidget(_display(
+        translation: _translation, mode: TranslationViewMode.lineByLine));
+    expect(find.text('Tap highlighted words for slang & references'),
+        findsOneWidget);
+    expect(find.text('pind: village'), findsNothing);
+
+    // Tap the highlighted "Pind" span inside the original line.
+    final line = find.text('Pind diyan galiyan');
+    final box = tester.getRect(line);
+    await tester.tapAt(box.centerLeft + const Offset(8, 0));
+    await tester.pump();
+    expect(find.text('pind: village'), findsOneWidget);
+  });
+
+  testWidgets('English lines are shown once with an EN tag', (tester) async {
+    final t = SongTranslation(
+      songId: 's',
+      lines: const [
+        LineTranslation(original: 'Pind diyan galiyan', meaning: 'Village lanes'),
+        LineTranslation(original: 'We ride all night', isEnglish: true),
+      ],
+      source: 'ai',
+      sourceLabel: 'test-model',
+    );
+    await tester.pumpWidget(
+        _display(translation: t, mode: TranslationViewMode.lineByLine));
+    expect(find.text('We ride all night'), findsOneWidget);
+    expect(find.text('EN'), findsOneWidget);
+    expect(find.text('Village lanes'), findsOneWidget);
+  });
+
   testWidgets('Meaning view shows summary, themes and glossary',
       (tester) async {
     await tester.pumpWidget(

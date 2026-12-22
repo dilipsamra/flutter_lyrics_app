@@ -176,6 +176,26 @@ void main() {
     });
   });
 
+  test('English lines are flagged and not translated; glossary keeps script',
+      () async {
+    final t = await SongMeaningService.translateWithLlm(
+      _EnglishAwareClient(),
+      songId: 's',
+      title: 'T',
+      artist: 'A',
+      lyrics: 'Pind vich\nWe ride all night',
+    );
+    final pind = t.lines.firstWhere((l) => l.original == 'Pind vich');
+    final eng = t.lines.firstWhere((l) => l.original == 'We ride all night');
+    expect(pind.isEnglish, isFalse);
+    expect(pind.meaning, 'In the village');
+    expect(eng.isEnglish, isTrue);
+    expect(eng.meaning, isNull); // echoed translation dropped
+    expect(eng.displayMeaning, 'We ride all night');
+    expect(t.glossary.single.romanized, isNull); // same as term
+    expect(SongTranslation.fromJson(t.toJson()).lines.last.isEnglish, isTrue);
+  });
+
   group('human translations', () {
     const human = '''
 [Chorus]
@@ -303,6 +323,22 @@ Meaning alpha
           SongMeaningService.replySchema);
     });
 
+    test('drops reasoning_effort when a model rejects it', () async {
+      LlmClient.resetReasoningSupport();
+      final adapter = _ScriptedAdapter([_rejectsThinking, 200], []);
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost/'))
+        ..httpClientAdapter = adapter;
+      final c = LlmClient(
+        const LlmConfig(
+            baseUrl: 'http://localhost/', model: 'new-flash', reasoningEffort: 'none'),
+        dio: dio,
+      );
+      final j = await c.chatJson(system: 's', user: 'u');
+      expect(j['ok'], true);
+      expect(adapter.lastBody!.containsKey('reasoning_effort'), isFalse);
+      LlmClient.resetReasoningSupport();
+    });
+
     test('404 surfaces Gemini list-wrapped message', () {
       expect(
         LlmClient.providerMessage([
@@ -324,6 +360,9 @@ Meaning alpha
 /// Pseudo-status: HTTP 200 whose message content is malformed JSON.
 const _badJson = 299;
 
+/// Pseudo-status: HTTP 400 "Thinking level MINIMAL is not supported".
+const _rejectsThinking = 498;
+
 /// Returns the scripted status codes in order; 200 carries a JSON reply.
 class _ScriptedAdapter implements HttpClientAdapter {
   final List<int> statuses;
@@ -340,6 +379,14 @@ class _ScriptedAdapter implements HttpClientAdapter {
         : null;
     final code = statuses[_i++];
     seen.add(code);
+    if (code == _rejectsThinking) {
+      return ResponseBody.fromString(
+          jsonEncode([
+            {'error': {'code': 400, 'message': 'Thinking level MINIMAL is not supported for this model.'}}
+          ]),
+          400,
+          headers: {Headers.contentTypeHeader: ['application/json']});
+    }
     if (code == _badJson) {
       return ResponseBody.fromString(
           jsonEncode({
@@ -364,4 +411,35 @@ class _ScriptedAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// Flags any line containing "ride" as English.
+class _EnglishAwareClient extends LlmClient {
+  _EnglishAwareClient()
+      : super(const LlmConfig(baseUrl: 'http://localhost', model: 'fake'));
+
+  @override
+  Future<Map<String, dynamic>> chatJson({
+    required String system,
+    required String user,
+    double temperature = 0.2,
+    Map<String, dynamic>? schema,
+  }) async {
+    final lines = RegExp(r'^(\d+): (.*)$', multiLine: true).allMatches(user);
+    return {
+      'summary': 's',
+      'themes': <String>[],
+      'glossary': [
+        {'term': 'Pind', 'romanized': 'pind', 'meaning': 'village'},
+      ],
+      'lines': [
+        for (final m in lines)
+          m.group(2)!.contains('ride')
+              ? {'id': int.parse(m.group(1)!), 'english': true,
+                 'meaning': m.group(2), 'literal': '', 'note': ''}
+              : {'id': int.parse(m.group(1)!), 'english': false,
+                 'meaning': 'In the village', 'literal': 'village in', 'note': ''},
+      ],
+    };
+  }
 }

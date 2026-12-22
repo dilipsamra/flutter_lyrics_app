@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -132,6 +133,12 @@ class LlmClient {
               receiveTimeout: const Duration(seconds: 180),
             ));
 
+  /// Models that rejected `reasoning_effort` this session.
+  static final Set<String> _rejectsReasoning = {};
+
+  @visibleForTesting
+  static void resetReasoningSupport() => _rejectsReasoning.clear();
+
   /// Retry delays for transient errors (503 overloaded, 429 rate limit).
   final List<Duration> retryDelays;
 
@@ -176,7 +183,8 @@ class LlmClient {
         data: {
           'model': config.model,
           'temperature': temperature,
-          if (config.reasoningEffort != null)
+          if (config.reasoningEffort != null &&
+              !_rejectsReasoning.contains(config.model))
             'reasoning_effort': config.reasoningEffort,
           if (config.jsonMode)
             'response_format': schema == null
@@ -202,6 +210,17 @@ class LlmClient {
             '${detail != null ? ': $detail' : ''}. Set LLM_MODEL in .env.',
         _ => detail ?? e.message ?? 'Network error',
       };
+      // "*-latest" aliases move to new models that may reject a reasoning
+      // level (seen: "Thinking level MINIMAL is not supported"). Drop the
+      // parameter for this model and retry once.
+      if (code == 400 &&
+          config.reasoningEffort != null &&
+          !_rejectsReasoning.contains(config.model) &&
+          RegExp('thinking|reasoning', caseSensitive: false)
+              .hasMatch(detail ?? '')) {
+        _rejectsReasoning.add(config.model);
+        return _chatJsonOnce(system, user, temperature, schema);
+      }
       throw LlmException(msg, statusCode: code);
     }
 

@@ -52,7 +52,8 @@ class SongTranslation {
       humanTranslation != null && humanTranslation!.trim().isNotEmpty;
 
   /// False when we only have an unaligned block translation.
-  bool get hasLineMeanings => lines.any((l) => l.meaning != null);
+  bool get hasLineMeanings =>
+      lines.any((l) => l.meaning != null || l.isEnglish);
 
   /// Plain English text, line-aligned with the original lyrics.
   String get meaningText => lines.map((l) => l.displayMeaning).join('\n');
@@ -116,19 +117,23 @@ class LineTranslation {
   /// `[Chorus]`, `[Verse 1: Artist]` etc. Shown as-is, never translated.
   final bool isHeader;
 
+  /// The whole line is already English: shown once, never "translated".
+  final bool isEnglish;
+
   const LineTranslation({
     required this.original,
     this.meaning,
     this.literal,
     this.note,
     this.isHeader = false,
+    this.isEnglish = false,
   });
 
   bool get isBlank => original.trim().isEmpty;
 
   /// What to show in the English column.
   String get displayMeaning =>
-      isHeader || isBlank ? original : (meaning ?? original);
+      isHeader || isBlank || isEnglish ? original : (meaning ?? original);
 
   bool get hasDetails =>
       (literal != null && literal!.isNotEmpty && literal != meaning) ||
@@ -140,6 +145,7 @@ class LineTranslation {
         if (literal != null) 'literal': literal,
         if (note != null) 'note': note,
         if (isHeader) 'isHeader': true,
+        if (isEnglish) 'isEnglish': true,
       };
 
   factory LineTranslation.fromJson(Map<String, dynamic> json) => LineTranslation(
@@ -148,19 +154,35 @@ class LineTranslation {
         literal: json['literal'] as String?,
         note: json['note'] as String?,
         isHeader: json['isHeader'] as bool? ?? false,
+        isEnglish: json['isEnglish'] as bool? ?? false,
       );
 }
 
 class SlangTerm {
+  /// The term exactly as written in the lyrics (Gurmukhi or romanized), so
+  /// it can be highlighted inline.
   final String term;
+
+  /// Latin-letter form when [term] is in Gurmukhi; null otherwise.
+  final String? romanized;
   final String meaning;
 
-  const SlangTerm({required this.term, required this.meaning});
+  const SlangTerm({required this.term, required this.meaning, this.romanized});
 
-  Map<String, dynamic> toJson() => {'term': term, 'meaning': meaning};
+  /// "ਜੱਟ (jatt)" or just "jatt".
+  String get label => romanized == null || romanized == term
+      ? term
+      : '$term ($romanized)';
+
+  Map<String, dynamic> toJson() => {
+        'term': term,
+        if (romanized != null) 'romanized': romanized,
+        'meaning': meaning,
+      };
 
   factory SlangTerm.fromJson(Map<String, dynamic> json) => SlangTerm(
         term: json['term'] as String,
+        romanized: json['romanized'] as String?,
         meaning: json['meaning'] as String,
       );
 }

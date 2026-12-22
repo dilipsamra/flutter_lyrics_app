@@ -26,6 +26,20 @@ class _FakeClient extends LlmClient {
   }
 }
 
+/// Always answers 503 (overloaded).
+class _BusyClient extends LlmClient {
+  _BusyClient(super.config);
+
+  @override
+  Future<Map<String, dynamic>> chatJson({
+    required String system,
+    required String user,
+    double temperature = 0.2,
+    Map<String, dynamic>? schema,
+  }) async =>
+      throw LlmException('overloaded', statusCode: 503);
+}
+
 Song _song(String id) => Song(
       id: id,
       name: 'Song $id',
@@ -105,6 +119,20 @@ void main() {
       expect(text, '[Chorus]\nLine one\n\nLine two');
       // And the rebuilt text still hits the cache.
       expect(await service.getCached('a', text!), isNotNull);
+    });
+
+    test('busy higher-quality model falls back to fast model', () async {
+      final svc = SongMeaningService(
+        db: () => db,
+        loadConfig: (hq) => LlmConfig(
+            baseUrl: 'http://localhost', model: hq ? 'hq' : 'fast'),
+        clientFor: (c) => c.model == 'hq' ? _BusyClient(c) : _FakeClient(),
+      );
+      final t = await svc.translate(_song('z'), 'Line one', highQuality: true);
+      expect(t.source, 'ai');
+      expect(t.warning, contains('higher-quality model is busy'));
+      // Saved, so it reopens without another call.
+      expect(await svc.getCached('z', 'Line one'), isNotNull);
     });
 
     test('deleteSaved removes the song', () async {
